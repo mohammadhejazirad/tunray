@@ -1,4 +1,4 @@
-# Feature parity for 0.2.11
+# Feature parity for 0.2.12
 
 Windows entries describe the existing implementation. Windows tests have not run in this workspace.
 

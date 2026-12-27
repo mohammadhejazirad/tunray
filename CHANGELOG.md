@@ -7,6 +7,8 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.12] - 2026-12-27
+
 ### Added
 
 - Experimental Ubuntu x86_64 support with App Ports, GNOME proxy settings and an optional systemd service for Global and Rules VPN modes.

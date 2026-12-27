@@ -4,7 +4,7 @@ Use a private directory on a trusted Linux filesystem. Compare checksums with a 
 
 ```bash
 sha256sum -c SHA256SUMS.txt
-sudo apt install ./TunRay_0.2.11_amd64.deb
+sudo apt install ./TunRay_0.2.12_amd64.deb
 sudo systemctl enable --now "tunray-vpn@$(id -u).socket"
 TunRay
 ```
@@ -14,11 +14,11 @@ Enable the socket only for a trusted account. It grants control over routing on 
 Alternatively run the AppImage as your desktop user. If FUSE is unavailable use the extraction option.
 
 ```bash
-chmod +x TunRay_0.2.11_amd64.AppImage
-APPIMAGE_EXTRACT_AND_RUN=1 ./TunRay_0.2.11_amd64.AppImage
+chmod +x TunRay_0.2.12_amd64.AppImage
+APPIMAGE_EXTRACT_AND_RUN=1 ./TunRay_0.2.12_amd64.AppImage
 ```
 
-For the archive extract with tar -xzf TunRay_0.2.11_linux_x86_64.tar.gz and run ./TunRay/TunRay. Keep tunrayd and cores beside the executable. Install WebKitGTK 4.1, GTK 3, Ayatana AppIndicator, libxdo3, xdg-utils, iproute2, python3-gi, gsettings-desktop-schemas and gir1.2-secret-1. Use a graphical session with D-Bus and a private XDG runtime directory. A working Secret Service is needed for saved OpenVPN passwords.
+For the archive extract with tar -xzf TunRay_0.2.12_linux_x86_64.tar.gz and run ./TunRay/TunRay. Keep tunrayd and cores beside the executable. Install WebKitGTK 4.1, GTK 3, Ayatana AppIndicator, libxdo3, xdg-utils, iproute2, python3-gi, gsettings-desktop-schemas and gir1.2-secret-1. Use a graphical session with D-Bus and a private XDG runtime directory. A working Secret Service is needed for saved OpenVPN passwords.
 
 Start with App Ports and configure each client with the current local address and credentials. Local credentials change each daemon session. GNOME users can choose Whole PC. Neither mode provides a VPN, DNS protection or a kill switch.
 
