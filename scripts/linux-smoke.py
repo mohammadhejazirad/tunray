@@ -63,6 +63,30 @@ def smoke(exe, base):
     assert subprocess.check_output(setting, env=env).strip() == b"'manual'"
     subprocess.run(proxy + ["0"], env=env, check=True)
     assert subprocess.check_output(setting, env=env) == before
+    # Reproduce a disabled desktop proxy whose inactive ports still point at
+    # TunRay. Recover on disconnect and on a direct retry with a different port.
+    def gset(schema, key, value):
+        subprocess.run(["gsettings", "set", "org.gnome.system.proxy" + schema, key, value], env=env, check=True)
+
+    def gget(schema, key):
+        return subprocess.check_output(["gsettings", "get", "org.gnome.system.proxy" + schema, key], env=env).strip()
+
+    for schema in (".http", ".https", ".socks"):
+        gset(schema, "host", "127.0.0.1")
+        gset(schema, "port", "10808")
+    for mode, retry in (("none", False), ("none", True), ("auto", True)):
+        gset("", "mode", "manual")
+        subprocess.run(proxy + ["23111"], env=env, check=True)
+        gset("", "mode", mode)
+        if retry:
+            subprocess.run(proxy + ["23113"], env=env, check=True)
+            assert gget("", "mode") == b"'manual'"
+            assert gget(".http", "port") == b"23113"
+        subprocess.run(proxy + ["0"], env=env, check=True)
+        assert not (base / "journal").exists()
+        assert gget("", "mode") == repr(mode).encode()
+        for schema in (".http", ".https", ".socks"):
+            assert gget(schema, "port") == b"10808"
     subprocess.run(proxy + ["23111"], env=env, check=True)
     subprocess.run(["gsettings", "set", "org.gnome.system.proxy.http", "port", "23112"], env=env, check=True)
     assert subprocess.run(proxy + ["0"], env=env, capture_output=True).returncode != 0
@@ -106,6 +130,15 @@ def plasma(base):
     assert config("read", "ProxyType") == "2"
     assert config("read", "httpProxy") == "http://old.example 3128"
     assert config("read", "httpsProxy", "--default", "missing") == "missing"
+    config("write", "ProxyType", "1")
+    change(23111)
+    config("write", "ProxyType", "0")
+    change(23113)
+    assert config("read", "ProxyType") == "1"
+    change(0)
+    assert not journal.exists()
+    assert config("read", "ProxyType") == "0"
+    assert config("read", "httpProxy") == "http://old.example 3128"
     config("write", "httpProxy", "http://user@example.org 3128")
     change(23111, success=False)
     assert not journal.exists()

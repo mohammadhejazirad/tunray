@@ -7,19 +7,20 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.13] - 2026-12-27
+
 ### Changed
 
 - Whole PC is now called System Proxy (Proxy in the sidebar). Its unauthenticated listener stays on loopback even when App ports are shared over the LAN. Switching to App ports closes that listener.
 - Linux System Proxy now supports KDE Plasma through KConfig alongside GNOME.
 
+### Fixed
+
+- Restore the previous proxy ports without turning manual mode back on when it was disabled outside TunRay.
+
 ### Added
 
 - Cisco AnyConnect on Linux with multiple gateway imports, username and password sign-in, and full-tunnel VPN Mode through OpenConnect.
-
-## [0.2.13] - 2026-12-27
-
-### Added
-
 - Linux OpenVPN TUN connections, per-session polkit approval, a sidebar version label and on-demand DEB/RPM package upgrades in Settings → About.
 
 ## [0.2.12] - 2026-12-27

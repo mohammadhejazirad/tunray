@@ -12,6 +12,8 @@ from gi.repository import Gio, GLib
 
 
 class Gnome:
+    mode = "global.mode"
+
     def __init__(self, port):
         root = Gio.Settings.new("org.gnome.system.proxy")
         self.schemas = {"global": root}
@@ -33,6 +35,8 @@ class Gnome:
 
 
 class Plasma:
+    mode = "ProxyType"
+
     def __init__(self, port):
         self.version = next((v for v in ("6", "5") if all(
             os.access("/usr/bin/k" + op + "config" + v, os.X_OK)
@@ -67,8 +71,10 @@ class Plasma:
         self.bus.flush_sync()
 
 
-def apply(backend, values):
+def apply(backend, values, expected=None):
     current = backend.read()
+    if expected is not None and current != expected:
+        sys.exit("Desktop proxy changed during recovery. Try again.")
     changes = {k: v for k, v in values.items() if current[k] != v}
     if changes:
         backend.write(changes)
@@ -92,9 +98,15 @@ if journal.exists():
     current = backend.read()
     if current == last and port and type(backend) is selected and last == backend.target:
         sys.exit(0)
-    if any(current[k] not in (before[k], last[k]) for k in current):
+    # A user or another client can switch off manual mode while our port is
+    # installed. Keep their mode, even when the previous proxy was manual.
+    # Recover only the endpoint values that still belong to this transaction.
+    restore = before.copy()
+    if current[backend.mode] != last[backend.mode]:
+        restore[backend.mode] = current[backend.mode]
+    if any(current[k] not in (restore[k], last[k]) for k in current):
         sys.exit("Proxy settings changed outside TunRay. Review the desktop proxy settings before restoring.")
-    apply(backend, before)
+    apply(backend, restore, expected=current)
     journal.unlink()
 if port:
     if selected is None or not 1 <= port <= 65535:
