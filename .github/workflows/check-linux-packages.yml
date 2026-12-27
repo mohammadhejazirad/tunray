@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
+name: Check Linux release packages
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:13-slim', 'fedora:43', 'fedora:44', 'ubuntu:24.04', 'ubuntu:26.04']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the release package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          ext=deb
+          if [[ $IMAGE == fedora:* ]]; then ext=rpm; fi
+          gh release download "v$VERSION" -D packages -p SHA256SUMS.txt -p "*.$ext"
+          cd packages
+          sha256sum *."$ext" | grep -Fx -f SHA256SUMS.txt
+      - name: Install, check dependencies, exercise the daemon as a desktop user and uninstall
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker run --rm -i -v "$PWD/packages:/pkg:ro" -v "$PWD/scripts:/src/scripts:ro" -v "$PWD/core:/src/core:ro" "$IMAGE" bash -se <<'CHECK'
+          if command -v dnf >/dev/null; then
+            dnf -y --setopt=install_weak_deps=False install /pkg/*.rpm glib2 shadow-utils
+          else
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get -y --no-install-recommends install /pkg/*.deb libglib2.0-bin passwd
+          fi
+          for bin in /usr/bin/TunRay /usr/bin/tunrayd /usr/lib/TunRay/tunray-svc; do
+            ldd "$bin" > /tmp/libs
+            if grep 'not found' /tmp/libs; then exit 1; fi
+          done
+          getent passwd tunray-network
+          useradd -m -U tester
+          python3 -c 'import subprocess; subprocess.run(["python3","/src/scripts/linux-smoke.py","/usr/bin/tunrayd"], user="tester",group="tester",extra_groups=[],env={"HOME":"/home/tester","PATH":"/usr/bin:/bin"},check=True)'
+          if command -v dnf >/dev/null; then
+            rpm -e "$(rpm -qp --qf '%{NAME}' /pkg/*.rpm)"
+          else
+            apt-get purge -y tun-ray
+          fi
+          test ! -f /usr/bin/TunRay
+          test ! -f /usr/lib/TunRay/tunray-svc
+          CHECK
