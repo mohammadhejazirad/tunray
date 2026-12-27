@@ -112,6 +112,9 @@ pub struct Updates {
 }
 
 fn prefs_path() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    let base = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("Missing HOME")).join(".local/state"));
+    #[cfg(windows)]
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     base.join("app.tunray.desktop").join("updates.json")
 }
@@ -284,6 +287,9 @@ async fn download(app: &AppHandle, u: &Update) -> Result<Vec<u8>, String> {
 
 /// Shared by the background loop and Check now. `quiet` keeps a background failure from showing as an error.
 async fn refresh(app: &AppHandle, quiet: bool) {
+    if cfg!(target_os = "linux") {
+        return set_phase(app, Phase::Failed { message: "Linux builds require a manual package update".into() });
+    }
     let ups = app.state::<Updates>();
     if ups.busy.swap(true, Ordering::Relaxed) {
         return;
@@ -327,9 +333,13 @@ async fn refresh(app: &AppHandle, quiet: bool) {
                             u = via;
                             b
                         }
-                        Err(e) => return set_phase(app, if quiet { before } else { Phase::Failed { message: e } }),
+                        Err(e) => {
+                            return set_phase(app, if quiet { before } else { Phase::Failed { message: e } });
+                        }
                     },
-                    None => return set_phase(app, if quiet { before } else { Phase::Failed { message: e } }),
+                    None => {
+                        return set_phase(app, if quiet { before } else { Phase::Failed { message: e } });
+                    }
                 }
             }
         };
@@ -359,6 +369,9 @@ pub fn on_window_shown(app: &AppHandle) {
 }
 
 pub fn start(app: AppHandle) {
+    if cfg!(target_os = "linux") {
+        return;
+    }
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK).await;
         loop {
@@ -396,7 +409,9 @@ pub async fn update_check(app: AppHandle) {
 /// If the Windows permission prompt is declined, TunRay keeps running and the update stays ready.
 pub async fn restart(app: &AppHandle) -> Result<(), String> {
     let ups = app.state::<Updates>();
-    let Phase::Ready { info } = ups.phase() else { return Err("No update is ready yet.".into()) };
+    let Phase::Ready { info } = ups.phase() else {
+        return Err("No update is ready yet.".into());
+    };
     let u = ups.found.lock().await.clone().ok_or("No update is ready yet.")?;
     let bytes = ups.downloaded.lock().await.as_ref().filter(|(v, _)| *v == info.version).map(|(_, b)| b.clone()).ok_or("No update is ready yet.")?;
     // Reconnect to the same server once the new version opens.

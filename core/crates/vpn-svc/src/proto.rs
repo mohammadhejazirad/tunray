@@ -479,6 +479,9 @@ pub async fn read_line_capped<R: tokio::io::AsyncBufRead + Unpin>(r: &mut R, buf
             return Ok(!buf.is_empty());
         }
         if let Some(i) = avail.iter().position(|&b| b == b'\n') {
+            if i > max.saturating_sub(buf.len()) {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "request line too long"));
+            }
             buf.extend_from_slice(&avail[..i]);
             r.consume(i + 1);
             if buf.last() == Some(&b'\r') {

@@ -1,0 +1,19 @@
+# Feature parity for 0.2.11
+
+Windows entries describe the existing implementation. Windows tests have not run in this workspace.
+
+| Feature | Windows | Linux x86_64 preview |
+|---|---|---|
+| Desktop | WebView2 | WebKitGTK, X11 and Wayland startup tested |
+| Engine | Named pipe with SID check | Private Unix socket and peer UID checks |
+| App Ports | Xray | Verified Xray 26.11.9, authenticated HTTP and SOCKS5 tested |
+| Whole PC | Windows proxy and RunOnce | Experimental GNOME proxy, previous values restored on disconnect or next launch, no login-only recovery |
+| App selection | Process enumeration | Unavailable |
+| Server protocols | Shared parser and Xray | Shared configs, local VLESS exercised, no claim of live coverage for all protocols |
+| Tests, switches, subscription updates | Shared daemon | Shared code and fixture tests, external providers untested |
+| Stored secrets | DPAPI for OpenVPN | Secret Service, encrypted profile and subscription stores, session-only local credentials |
+| Startup | Registry | Optional XDG desktop entry, unverified login |
+| Tray, shortcuts, notifications, themes, RTL | Existing shell | Shared code, desktop-specific behavior unverified |
+| VPN, DNS, IPv6 routing and firewall | Windows service, Wintun and WFP | Experimental Global and Rules TUN with resolved integration, no firewall |
+| OpenVPN | Bundled Windows binaries | Import only, no connection support |
+| Distribution | NSIS and signed updater | Unofficial local deb, AppImage and archive, manual updates only |

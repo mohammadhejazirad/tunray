@@ -189,7 +189,7 @@ impl Default for Settings {
             connect_on_launch: "off".into(),
             last_server: None,
             // New installs start in VPN mode. Existing settings files keep their choice.
-            vpn_mode: true,
+            vpn_mode: cfg!(windows),
             vpn_dns: "1.1.1.1".into(),
             remove_failed_after_test: false,
             test_after_import: true,
@@ -821,6 +821,7 @@ const PROFILES: &str = "profiles.json";
 const RESULTS: &str = "results.json";
 const SETTINGS: &str = "settings.json";
 const SUBSCRIPTIONS: &str = "subscriptions.json";
+#[cfg(windows)]
 const LOCAL_AUTH: &str = "local-auth.json";
 const MAX_HOSTS: usize = 1000;
 const MAX_HEALTH: usize = 60;
@@ -1085,7 +1086,10 @@ fn system_port_for(current: Option<u16>, recheck: bool, taken: impl Fn(u16) -> b
 
 impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
+        #[cfg(not(test))]
         let store = crate::store::Store::new(data.clone());
+        #[cfg(test)]
+        let store = crate::store::Store::fixture(data.clone());
         let mut unreadable = Vec::new();
         let mut profiles: Vec<Profile> = store.load(PROFILES, &mut unreadable).unwrap_or_default();
         // Clean names saved before import did it. The id doesn't depend on the name.
@@ -1101,6 +1105,9 @@ impl Daemon {
         settings.upgrade();
         let subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
         // The local-port password stays the same across runs, so copied proxy URLs keep working.
+        #[cfg(target_os = "linux")]
+        let creds = Credentials::random();
+        #[cfg(windows)]
         let creds = store.load::<(String, String)>(LOCAL_AUTH, &mut unreadable).map(|(user, pass)| Credentials { user, pass }).unwrap_or_else(|| {
             let c = Credentials::random();
             // Refused while the file is held, so a password the user may still need stays on disk.
@@ -1203,9 +1210,9 @@ impl Daemon {
             }
         }
         match self.sysproxy.restore() {
-            Ok(true) => Some("Restored your Windows proxy settings after an unexpected stop".into()),
+            Ok(true) => Some("Restored your system proxy settings after an unexpected stop".into()),
             Ok(false) => None,
-            Err(e) => Some(format!("Could not restore your Windows proxy settings: {e:#}")),
+            Err(e) => Some(format!("Could not restore your system proxy settings: {e:#}")),
         }
     }
 
@@ -1463,6 +1470,7 @@ impl Daemon {
                 auth: s.filter(|s| s.local.auth).map(|s| format!("{}:{}", s.local.creds.user, s.local.creds.pass)),
                 vpn_mode: inner.settings.vpn_mode,
                 vpn_service: inner.vpn_service.into(),
+                linux_gnome: cfg!(target_os = "linux").then(gnome_desktop),
                 blocked: self.blocked.load(std::sync::atomic::Ordering::SeqCst),
                 traffic: self.traffic.lock().ok().and_then(|t| t.1),
                 exit: (inner.phase == ConnPhase::On).then(|| self.exit_view(s.map(|s| s.profile.id.as_str()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.as_str())))).flatten(),
@@ -2428,7 +2436,7 @@ impl Daemon {
             _ => self.sysproxy.restore().map(|_| ()),
         };
         if let Err(e) = r {
-            self.notice("error", "Could not change the Windows proxy setting", Some(format!("{e:#}")));
+            self.notice("error", "Could not change the system proxy setting", Some(format!("{e:#}")));
         }
     }
 
@@ -2454,6 +2462,10 @@ impl Daemon {
                 }
             }
             // In VPN mode a proxy session is one kept after VPN mode failed to start, so picking it again tries again.
+            #[cfg(target_os = "linux")]
+            if inner.settings.vpn_mode && inner.vpn_service == "missing" {
+                bail!("VPN service is missing. Enable the Linux VPN socket and restart TunRay.")
+            }
             let kept_fallback = inner.settings.vpn_mode && inner.vpn_service != "missing";
             if !reopen && !kept_fallback && inner.session.as_ref().is_some_and(|s| s.profile.id == id) {
                 return Ok(());
@@ -2853,6 +2865,10 @@ impl Daemon {
     }
 
     pub async fn set_system_proxy(self: &Arc<Self>, enabled: bool) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        if enabled && !gnome_desktop() {
+            bail!("System proxy requires GNOME. Choose App Ports on this desktop.")
+        }
         let live = {
             let mut inner = self.inner.lock().await;
             inner.want_system_proxy = enabled;
@@ -3467,7 +3483,11 @@ impl Daemon {
             "App ports"
         };
         let _ = writeln!(r, "Mode:          {mode}");
+        #[cfg(windows)]
         let service = tokio::task::spawn_blocking(vpn_svc::scm::query).await.map(|s| s.to_string()).unwrap_or_else(|_| "unknown".into());
+        #[cfg(not(windows))]
+        let (service, in_pf) = ("unsupported on Linux", false);
+        #[cfg(windows)]
         let in_pf = std::env::current_exe().ok().is_some_and(|e| vpn_svc::secure::in_program_files(&e));
         let _ = writeln!(r, "VPN service:   {service}; installed in Program Files: {}", if in_pf { "yes" } else { "no" });
         let _ = writeln!(r, "Routing:       {} with {} active rule(s)", snap.routing_mode, snap.rule_count);
@@ -3509,7 +3529,7 @@ impl Daemon {
         }
         let name = format!("tunray-diagnostics-{}.txt", now_ms() / 1000);
         let path = crate::diagnostics::downloads_dir().join(name);
-        std::fs::write(&path, r).with_context(|| format!("saving {}", path.display()))?;
+        write_export(&path, r.as_bytes()).with_context(|| format!("saving {}", path.display()))?;
         self.push_log("info", "app", "Saved a diagnostics report to the Downloads folder".into());
         Ok(path.display().to_string())
     }
@@ -3536,7 +3556,7 @@ impl Daemon {
             path = dir.join(format!("tunray-backup-{stamp}-{n}.json"));
             n += 1;
         }
-        std::fs::write(&path, bytes).with_context(|| format!("saving {}", path.display()))?;
+        write_export(&path, &bytes).with_context(|| format!("saving {}", path.display()))?;
         self.push_log("info", "app", "Saved a backup to the Downloads folder".into());
         Ok(path.display().to_string())
     }
@@ -3648,6 +3668,9 @@ impl Daemon {
     pub async fn set_settings(self: &Arc<Self>, value: serde_json::Value) -> Result<serde_json::Value> {
         let mut next: Settings = serde_json::from_value(value).context("those settings are not in a shape the engine understands")?;
         check_settings(&mut next)?;
+        if cfg!(target_os = "linux") && next.kill_switch {
+            bail!("The kill switch needs a Linux VPN service and is unavailable in this build.");
+        }
         let (routing_changed, conn_changed, live, kill_changed, vpn_live, redial, shape_changed) = {
             let mut inner = self.inner.lock().await;
             let routing_changed = inner.settings.routing != next.routing;
@@ -3906,6 +3929,9 @@ impl Daemon {
         }
         let link = match self.svc_connect().await {
             Ok(l) => l,
+            #[cfg(not(windows))]
+            Err(e) => return Err(e),
+            #[cfg(windows)]
             Err(first) => {
                 // The pipe isn't there. Ask Windows why, and start a stopped service and try once more.
                 let state = tokio::task::spawn_blocking(vpn_svc::scm::query).await.unwrap_or(vpn_svc::scm::SvcState::Unknown("query failed".into()));
@@ -5235,6 +5261,7 @@ pub async fn detect_apps() -> Vec<DetectedApp> {
 }
 
 /// Why VPN mode can't reach its service, in words that say what to do.
+#[cfg(windows)]
 fn explain_service(state: &vpn_svc::scm::SvcState, err: &anyhow::Error) -> String {
     use vpn_svc::scm::SvcState;
     let in_program_files = std::env::current_exe().ok().is_some_and(|e| vpn_svc::secure::in_program_files(&e));
@@ -6515,4 +6542,19 @@ mod left_session {
         assert_eq!(left_server(&list, Some("id2"), "Same").as_deref(), Some("id2"));
         assert_eq!(left_server(&list, Some("id3"), "Same").as_deref(), Some("id1"));
     }
+}
+
+fn write_export(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.create_new(true).write(true).open(path)?.write_all(bytes)
+}
+
+fn gnome_desktop() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').any(|s| s.eq_ignore_ascii_case("gnome"))
 }

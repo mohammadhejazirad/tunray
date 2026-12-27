@@ -110,6 +110,9 @@ pub fn windows_version() -> String {
 }
 
 pub fn downloads_dir() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    return std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")).filter(|p| p.is_absolute() && p.is_dir()).unwrap_or_else(vpn_core::paths::data_dir);
+    #[cfg(windows)]
     std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Downloads")).filter(|p| p.exists()).unwrap_or_else(std::env::temp_dir)
 }
 

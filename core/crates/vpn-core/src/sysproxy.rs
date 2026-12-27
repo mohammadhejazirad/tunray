@@ -108,6 +108,7 @@ impl Drop for JournalLock {
 }
 
 /// A RunOnce value that puts the proxy back at the next sign-in, in case Windows shuts down while TunRay holds it.
+#[cfg_attr(not(windows), allow(dead_code))]
 struct RunOnce {
     key: String,
     command: String,
@@ -118,6 +119,7 @@ pub fn read_system() -> Result<ProxySettings> {
     reg::read(SYSTEM_KEY)
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub struct SystemProxy {
     key: String,
     journal: PathBuf,
@@ -215,19 +217,31 @@ impl SystemProxy {
         Ok(restored)
     }
 
-    #[cfg(not(windows))]
-    pub fn enable(&self, _http_port: u16) -> Result<()> {
-        anyhow::bail!("system proxy is only implemented on Windows")
+    #[cfg(target_os = "linux")]
+    fn gnome(&self, port: u16) -> Result<()> {
+        let out = std::process::Command::new("/usr/bin/python3").args(["-I", "-c", include_str!("gnome_proxy.py")]).arg(&self.journal).arg(port.to_string()).output()?;
+        anyhow::ensure!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr).trim());
+        Ok(())
     }
 
-    #[cfg(not(windows))]
-    pub fn enable_with(&self, _http_port: u16, _bypass: &str) -> Result<()> {
-        anyhow::bail!("system proxy is only implemented on Windows")
+    #[cfg(target_os = "linux")]
+    pub fn enable(&self, http_port: u16) -> Result<()> {
+        self.enable_with(http_port, BYPASS)
     }
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    pub fn enable_with(&self, http_port: u16, _bypass: &str) -> Result<()> {
+        anyhow::ensure!(http_port != 0, "Invalid system port");
+        self.gnome(http_port)
+    }
+
+    #[cfg(target_os = "linux")]
     pub fn restore(&self) -> Result<bool> {
-        Ok(false)
+        if !self.journal.try_exists()? {
+            return Ok(false);
+        }
+        self.gnome(0)?;
+        Ok(true)
     }
 }
 

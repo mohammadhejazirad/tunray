@@ -78,7 +78,7 @@ pub fn resolve(p: &Path) -> Option<Install> {
             return Some(Install { name: app_name(p, false), root: p.to_path_buf(), layout: Layout::Json { profiles, groups: base.join("groups") }, note: None });
         }
     }
-    if p.join(r"settings\iblis.leveldb").is_dir() {
+    if p.join("settings/iblis.leveldb").is_dir() {
         return Some(Install {
             name: app_name(p, false),
             root: p.to_path_buf(),

@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
+#[cfg(windows)]
 mod devnode;
 #[cfg(windows)]
 mod install;
 #[cfg(windows)]
 mod killswitch;
+#[cfg(windows)]
 mod lookup;
+#[cfg(windows)]
 mod netreset;
+#[cfg(windows)]
 mod ovpn;
+#[cfg(windows)]
 mod readiness;
 #[cfg(windows)]
 mod server;
@@ -19,6 +24,7 @@ mod vpn;
 #[cfg(all(windows, not(test)))]
 mod wfp;
 
+#[cfg(windows)]
 const USAGE: &str = "tunray-svc: the TunRay VPN-mode service
 
   vpn-svc install       install and start the service (administrator, from Program Files)
@@ -50,7 +56,11 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-#[cfg(not(windows))]
-fn main() {
-    eprintln!("{USAGE}\n\nvpn-svc runs on Windows only.");
+#[cfg(target_os = "linux")]
+mod linux;
+
+#[cfg(target_os = "linux")]
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> anyhow::Result<()> {
+    linux::run().await
 }

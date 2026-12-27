@@ -20,6 +20,9 @@ static CLIENTS: AtomicUsize = AtomicUsize::new(0);
 use anyhow::Result;
 use daemon::Daemon;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[cfg(target_os = "linux")]
+use tokio::net::UnixStream as NamedPipeServer;
+#[cfg(windows)]
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use tokio::sync::mpsc;
 use vpn_core::xray::core::CoreStore;
@@ -34,6 +37,9 @@ fn cores_dir() -> PathBuf {
         return PathBuf::from(p);
     }
     let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    return exe_dir.join("cores");
+    #[cfg(windows)]
     [exe_dir.join("cores"), exe_dir.join("../../cores"), PathBuf::from("cores")].into_iter().find(|p| p.exists()).unwrap_or_else(|| exe_dir.join("cores"))
 }
 
@@ -187,8 +193,19 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
             }
         }
     });
-    let mut lines = BufReader::new(read).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
+    use tokio::io::AsyncReadExt;
+    let mut reader = BufReader::new(read);
+    let permits = Arc::new(tokio::sync::Semaphore::new(32));
+    loop {
+        let mut line = String::new();
+        let mut frame = (&mut reader).take(32 * 1024 * 1024);
+        if frame.fill_buf().await.map_or(true, |b| b.is_empty())
+            || !matches!(tokio::time::timeout(std::time::Duration::from_secs(30), frame.read_line(&mut line)).await, Ok(Ok(_)))
+            || !line.ends_with('\n')
+        {
+            break;
+        }
+        let Ok(permit) = permits.clone().acquire_owned().await else { break };
         let Ok(msg) = serde_json::from_str::<ClientMessage>(&line) else { continue };
         if let Request::WatchTraffic { on } = msg.req
             && watching.swap(on, Ordering::SeqCst) != on
@@ -198,6 +215,7 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
         let d = daemon.clone();
         let tx = tx.clone();
         tokio::spawn(async move {
+            let _permit = permit;
             let (ok, data) = handle(d, msg.req).await;
             if let Ok(s) = serde_json::to_string(&ServerMessage::Reply { id: msg.id, ok, data }) {
                 let _ = tx.send(s);
@@ -215,11 +233,13 @@ async fn serve_client(daemon: Arc<Daemon>, pipe: NamedPipeServer) {
 
 /// Only this user and SYSTEM may open the pipe. The default would let other accounts read state, including the
 /// local proxy password. The SID is named rather than OW because an elevated engine's pipe is owned by Administrators.
+#[cfg(windows)]
 fn pipe_attrs() -> Option<vpn_svc::secure::SecurityAttributes> {
     let sid = vpn_ipc::win::current_user_sid()?;
     vpn_svc::secure::SecurityAttributes::from_sddl(&format!("D:P(A;;GA;;;SY)(A;;GA;;;{sid})")).ok()
 }
 
+#[cfg(windows)]
 fn create_pipe(name: &str, first: bool, attrs: Option<&vpn_svc::secure::SecurityAttributes>) -> std::io::Result<NamedPipeServer> {
     let mut o = ServerOptions::new();
     o.first_pipe_instance(first).reject_remote_clients(true);
@@ -231,6 +251,7 @@ fn create_pipe(name: &str, first: bool, attrs: Option<&vpn_svc::secure::Security
 }
 
 /// Whether an engine for this user already listens on the pipe.
+#[cfg(windows)]
 fn engine_running(name: &str) -> bool {
     match tokio::net::windows::named_pipe::ClientOptions::new().open(name) {
         Ok(_) => true,
@@ -244,32 +265,48 @@ async fn main() -> Result<()> {
     let data = data_dir();
     std::fs::create_dir_all(&data)?;
     tracing_subscriber::fmt().with_env_filter(std::env::var("VPN_LOG").unwrap_or_else(|_| "info".into())).with_ansi(false).with_writer(std::io::stderr).init();
-    let name = pipe_name();
-    // Run by Windows at sign-in after a shutdown that left the Windows proxy pointing at TunRay.
-    if std::env::args().any(|a| a == "--restore-proxy") {
-        let proxy = daemon::proxy_with_sign_in_restore(vpn_core::sysproxy::SystemProxy::new(data.join("sysproxy.journal.json")));
-        match vpn_core::sysproxy::restore_at_sign_in(&proxy, || engine_running(&name)) {
-            Ok(true) => tracing::info!("restored the Windows proxy settings TunRay had changed before the PC shut down"),
-            Ok(false) => tracing::info!("nothing to restore, or the engine is running and restores it itself"),
-            Err(e) => tracing::warn!("could not restore the Windows proxy settings: {e:#}"),
-        }
-        return Ok(());
-    }
-    let attrs = pipe_attrs();
-    let first = match create_pipe(&name, true, attrs.as_ref()) {
-        Ok(p) => p,
-        Err(e) => {
-            tracing::info!("another vpnd already owns {name}: {e}");
+    #[cfg(windows)]
+    let (name, mut server) = {
+        let name = pipe_name();
+        // Run by Windows at sign-in after a shutdown that left the Windows proxy pointing at TunRay.
+        if std::env::args().any(|a| a == "--restore-proxy") {
+            let proxy = daemon::proxy_with_sign_in_restore(vpn_core::sysproxy::SystemProxy::new(data.join("sysproxy.journal.json")));
+            match vpn_core::sysproxy::restore_at_sign_in(&proxy, || engine_running(&name)) {
+                Ok(true) => tracing::info!("restored the Windows proxy settings TunRay had changed before the PC shut down"),
+                Ok(false) => tracing::info!("nothing to restore, or the engine is running and restores it itself"),
+                Err(e) => tracing::warn!("could not restore the Windows proxy settings: {e:#}"),
+            }
             return Ok(());
         }
+        let attrs = pipe_attrs();
+        let first = match create_pipe(&name, true, attrs.as_ref()) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::info!("another vpnd already owns {name}: {e}");
+                return Ok(());
+            }
+        };
+        (name, first)
     };
+    #[cfg(target_os = "linux")]
+    let (name, server) = ("Unix socket", linux::Listener::bind()?);
+    #[cfg(target_os = "linux")]
+    vpn_core::vault::Vault::migrate(&data)?;
     let daemon = Daemon::new(data, CoreStore::new(cores_dir()));
     daemon.start_background();
     if let Some(msg) = daemon.recover() {
         tracing::warn!("{msg}");
     }
     tracing::info!("vpnd listening on {name}");
-    let mut server = first;
+    #[cfg(target_os = "linux")]
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    #[cfg(windows)]
+    let terminate = std::future::pending::<()>();
+    #[cfg(target_os = "linux")]
+    let terminate = async {
+        term.recv().await;
+    };
+    tokio::pin!(terminate);
     // An engine left without the app (its window closed or crashed) and with nothing connected
     // only holds memory, so it stops after a minute of that.
     let mut idle_check = tokio::time::interval(std::time::Duration::from_secs(15));
@@ -278,19 +315,24 @@ async fn main() -> Result<()> {
         tokio::select! {
             _ = daemon.shutdown.cancelled() => break,
             _ = tokio::signal::ctrl_c() => break,
+            _ = &mut terminate => break,
             _ = idle_check.tick() => {
-                idle_for = if CLIENTS.load(Ordering::SeqCst) == 0 && daemon.is_idle().await { idle_for + 1 } else { 0 };
-                if idle_for >= 4 {
-                    tracing::info!("no app and no connection for a minute, stopping");
-                    break;
-                }
+                if CLIENTS.load(Ordering::SeqCst) == 0 && daemon.is_idle().await { idle_for += 1 } else { idle_for = 0 };
+                if idle_for >= 4 { break; }
             }
-            r = server.connect() => {
-                if r.is_err() {
-                    continue;
-                }
-                let connected = server;
-                server = create_pipe(&name, false, attrs.as_ref())?;
+            result = async {
+                #[cfg(windows)] { server.connect().await }
+                #[cfg(target_os="linux")] { server.accept().await }
+            } => {
+                #[cfg(target_os="linux")]
+                let connected = result?;
+                #[cfg(windows)]
+                let connected = {
+                    if result.is_err() { continue; }
+                    let connected = server;
+                    server = create_pipe(&name, false, attrs.as_ref())?;
+                    connected
+                };
                 tokio::spawn(serve_client(daemon.clone(), connected));
             }
         }

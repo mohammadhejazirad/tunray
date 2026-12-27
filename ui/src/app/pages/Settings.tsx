@@ -304,12 +304,14 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const scroller = useRef<HTMLDivElement>(null)
   const mode = modeOf(ctx.snap?.conn)
   const otherVpn = ctx.snap?.conflicts?.find((c) => c.kind === 'vpn_adapter')
+  const gnome = ctx.snap?.conn.linux_gnome
+  const linux = gnome != null
   const vpnMissing = ctx.snap?.conn.vpn_service === 'missing'
   // Leaving VPN mode would lift the kill switch's block, so the mode waits for a Disconnect.
   const blocked = ctx.snap?.conn.phase === 'off' && !!ctx.snap?.conn.blocked
   const core = ctx.snap?.core
   const disabled = !settings || ctx.engineDown
-  const killUsable = mode === 'vpn' && !vpnMissing
+  const killUsable = !linux && mode === 'vpn' && !vpnMissing
 
   useEffect(() => {
     const root = scroller.current
@@ -405,27 +407,27 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <Plug size={18} aria-hidden />
                   </span>
                   <b>{MODE_LABEL.ports}</b>
-                  <small>{t('Only apps you point at the local ports. Windows settings stay as they are.')}</small>
+                  <small>{linux ? t('Only apps configured to use the local proxy ports.') : t('Only apps you point at the local ports. Windows settings stay as they are.')}</small>
                   <i className="tile-mark" aria-hidden>
                     <Check size={12} />
                   </i>
                 </button>
-                <button className="tile" role="radio" tabIndex={mode === 'system' ? 0 : -1} aria-checked={mode === 'system'} disabled={ctx.engineDown || (blocked && mode !== 'system')} onClick={() => mode !== 'system' && void setMode('system')}>
+                <button className="tile" role="radio" tabIndex={mode === 'system' ? 0 : -1} aria-checked={mode === 'system'} disabled={gnome === false || ctx.engineDown || (blocked && mode !== 'system')} onClick={() => mode !== 'system' && void setMode('system')}>
                   <span className="tile-ic">
                     <Monitor size={18} aria-hidden />
                   </span>
                   <b>{MODE_LABEL.system}</b>
-                  <small>{t('Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.')}</small>
+                  <small>{linux ? (gnome ? t('Applies to apps using GNOME proxy settings. GNOME exceptions are preserved.') : t('System proxy requires GNOME.')) : t('Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.')}</small>
                   <i className="tile-mark" aria-hidden>
                     <Check size={12} />
                   </i>
                 </button>
-                <button className="tile" role="radio" tabIndex={mode === 'vpn' ? 0 : -1} aria-checked={mode === 'vpn'} disabled={ctx.engineDown || (blocked && mode !== 'vpn')} onClick={() => mode !== 'vpn' && void setMode('vpn')}>
+                <button className="tile" role="radio" tabIndex={mode === 'vpn' ? 0 : -1} aria-checked={mode === 'vpn'} disabled={(linux && vpnMissing) || ctx.engineDown || (blocked && mode !== 'vpn')} onClick={() => mode !== 'vpn' && void setMode('vpn')}>
                   <span className="tile-ic">
                     <ShieldCheck size={18} aria-hidden />
                   </span>
                   <b>{MODE_LABEL.vpn}</b>
-                  <small>{otherVpn ? t("Every app, through a virtual adapter. {name} is on, and if its firewall or kill switch is on too, VPN mode won't start.", { name: otherVpn.name }) : vpnMissing ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.') : t('Every app, through a virtual adapter, including games and apps without proxy settings.')}</small>
+                  <small>{linux ? (vpnMissing ? t('Enable the TunRay VPN socket for this account, then restart TunRay.') : t('Routes system traffic through a Linux TUN interface. Choose Global or Rules in Routing.')) : otherVpn ? t("Every app, through a virtual adapter. {name} is on, and if its firewall or kill switch is on too, VPN mode won't start.", { name: otherVpn.name }) : vpnMissing ? t('Every app, through a virtual adapter. Needs the TunRay service, which the installer adds.') : t('Every app, through a virtual adapter, including games and apps without proxy settings.')}</small>
                   <i className="tile-mark" aria-hidden>
                     <Check size={12} />
                   </i>
@@ -436,7 +438,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <label className="srow" id="set-killswitch">
                   <span>
                     <b>{t('Block traffic if VPN mode drops')}</b>
-                    <small>{killUsable ? t("Apps can only reach the internet through VPN mode. If it drops, traffic stays blocked until it reconnects or you disconnect. It can't be used while another VPN is connected.") : t('Works in VPN mode only. App ports and Whole PC never block traffic.')}</small>
+                    <small>{linux ? t('The Linux kill switch is unavailable. Traffic can go direct if the tunnel stops.') : killUsable ? t("Apps can only reach the internet through VPN mode. If it drops, traffic stays blocked until it reconnects or you disconnect. It can't be used while another VPN is connected.") : t('Works in VPN mode only. App ports and Whole PC never block traffic.')}</small>
                   </span>
                   <Switch checked={settings?.kill_switch ?? false} disabled={disabled || !killUsable} onCheckedChange={(v) => put({ kill_switch: v }, v ? t('Kill switch is on') : t('Kill switch is off'))} aria-label={t('Block traffic if VPN mode drops')} className={SWITCH_CLS} />
                 </label>
@@ -474,7 +476,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 {isTauri && (prefsLoaded ? autostart != null : true) && (
                   <label className="srow">
                     <span>
-                      <b>{t('Start with Windows')}</b>
+                      <b>{linux ? t('Start at login') : t('Start with Windows')}</b>
                       <small>{t('Opens quietly in the tray when you sign in.')}</small>
                     </span>
                     <Switch
@@ -485,7 +487,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                           .then(() => setAuto(v))
                           .catch(() => toast.error(t("Couldn't change the Windows start-up setting"), { duration: ERROR_MS }))
                       }
-                      aria-label={t('Start with Windows')}
+                      aria-label={linux ? t('Start at login') : t('Start with Windows')}
                       className={SWITCH_CLS}
                     />
                   </label>
@@ -509,13 +511,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     />
                   </label>
                 )}
-                <div className="srow col">
+                {!linux && <div className="srow col">
                   <span>
                     <b>{t('Windows proxy exceptions')}</b>
                     <small>{t('Addresses that skip the proxy in Whole PC mode. Separate them with semicolons, and use * to match anything.')}</small>
                   </span>
                   <BypassField value={settings?.bypass ?? ''} disabled={disabled} onCommit={(v) => put({ bypass: v }, t('Exceptions saved'))} />
-                </div>
+                </div>}
               </div>
             </Section>
 
@@ -947,7 +949,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   {t('Made with')} <Heart size={13} className="about-heart" aria-label={t('love')} /> {t('for everyone, everywhere')}
                 </span>
               </div>
-              <UpdateCard />
+              {linux ? <p>{t('Install Linux updates manually from a trusted package.')}</p> : <UpdateCard />}
             </Section>
           </div>
         </div>

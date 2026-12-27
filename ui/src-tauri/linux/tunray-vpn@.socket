@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
+[Unit]
+Description=TunRay VPN access for UID %i
+
+[Socket]
+ListenStream=/run/tunray-vpn-%i.sock
+SocketUser=%i
+SocketMode=0600
+RemoveOnStop=yes
+Backlog=4
+
+[Install]
+WantedBy=sockets.target

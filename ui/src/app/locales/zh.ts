@@ -2,6 +2,14 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 const dict: Record<string, string> = {
+  "Only apps configured to use the local proxy ports.": "仅限配置了本地代理端口的应用。",
+  "Applies to apps using GNOME proxy settings. GNOME exceptions are preserved.": "适用于使用 GNOME 代理设置的应用。保留 GNOME 例外规则。",
+  "System proxy requires GNOME.": "系统代理需要 GNOME。",
+  "Enable the TunRay VPN socket for this account, then restart TunRay.": "为此账户启用 TunRay VPN 套接字，然后重启 TunRay。",
+  "Routes system traffic through a Linux TUN interface. Choose Global or Rules in Routing.": "通过 Linux TUN 接口转发系统流量。请在路由设置中选择全局或规则模式。",
+  "The Linux kill switch is unavailable. Traffic can go direct if the tunnel stops.": "Linux 暂不支持断网保护。隧道停止时，流量可能直连。",
+  "Start at login": "登录时启动",
+  "Install Linux updates manually from a trusted package.": "请使用可信的软件包手动安装 Linux 更新。",
   "Test the selected servers": "测试所选服务器",
   "Select every server shown": "选择显示的全部服务器",
   "via VPN": "经 VPN",

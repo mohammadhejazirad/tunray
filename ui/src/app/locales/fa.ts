@@ -2,6 +2,14 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 const dict: Record<string, string> = {
+  "Only apps configured to use the local proxy ports.": "فقط برنامه‌هایی که از پورت‌های پروکسی محلی استفاده می‌کنند.",
+  "Applies to apps using GNOME proxy settings. GNOME exceptions are preserved.": "برای برنامه‌هایی که از تنظیمات پروکسی GNOME استفاده می‌کنند. استثناهای GNOME حفظ می‌شوند.",
+  "System proxy requires GNOME.": "پروکسی سیستم به GNOME نیاز دارد.",
+  "Enable the TunRay VPN socket for this account, then restart TunRay.": "سوکت VPN برنامه را برای این حساب فعال و سپس TunRay را دوباره اجرا کنید.",
+  "Routes system traffic through a Linux TUN interface. Choose Global or Rules in Routing.": "ترافیک سیستم را از رابط TUN لینوکس عبور می‌دهد. در مسیریابی، حالت سراسری یا قوانین را انتخاب کنید.",
+  "The Linux kill switch is unavailable. Traffic can go direct if the tunnel stops.": "قطع اضطراری در لینوکس در دسترس نیست. اگر تونل قطع شود، ترافیک ممکن است مستقیم عبور کند.",
+  "Start at login": "اجرا هنگام ورود",
+  "Install Linux updates manually from a trusted package.": "به‌روزرسانی‌های لینوکس را دستی از یک بستهٔ معتبر نصب کنید.",
   "Test the selected servers": "تست سرورهای انتخاب‌شده",
   "Select every server shown": "انتخاب همهٔ سرورهای نمایش‌داده‌شده",
   "via VPN": "از طریق VPN",

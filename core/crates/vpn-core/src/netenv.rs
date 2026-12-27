@@ -277,7 +277,7 @@ pub fn scan(our_proxy: bool) -> Vec<Conflict> {
 
 #[cfg(not(windows))]
 pub fn scan(_our_proxy: bool) -> Vec<Conflict> {
-    Vec::new()
+    conflicts(&adapters().unwrap_or_default(), None)
 }
 
 /// Why a new adapter can't get IPv6 on this PC, when that can be told before making one. Bit 0x10 of
@@ -348,6 +348,7 @@ fn ipv6_disabled_components() -> Option<u32> {
 }
 
 /// Windows' own background processes, which nobody makes a rule for.
+#[cfg(windows)]
 const SYSTEM_PROCESSES: &[&str] = &[
     "[system process]",
     "system",
@@ -399,6 +400,7 @@ const SYSTEM_PROCESSES: &[&str] = &[
 ];
 
 /// Apps that live in the Windows folder but that people still make rules for.
+#[cfg(any(test, windows))]
 const WINDOWS_APPS: &[&str] = &["explorer.exe", "notepad.exe", "mspaint.exe", "mstsc.exe", "powershell.exe", "powershell_ise.exe", "curl.exe", "ssh.exe", "scp.exe", "sftp.exe", "ftp.exe", "wsl.exe"];
 
 /// A running app for the picker. `exe` is the rule value, the rest is only for showing it.
@@ -413,12 +415,14 @@ pub struct RunningApp {
 }
 
 /// Outside the Windows folder, or one of the few Windows apps worth a rule.
+#[cfg(any(test, windows))]
 fn worth_listing(exe: &str, path: &str, windir: &str) -> bool {
     let dir = format!("{}\\", windir.trim_end_matches(['\\', '/']).to_lowercase());
     !path.to_lowercase().starts_with(&dir) || WINDOWS_APPS.contains(&exe.to_lowercase().as_str())
 }
 
 /// One entry per exe name, whatever its case, sorted by friendly name.
+#[cfg(any(test, windows))]
 fn tidy_apps(mut apps: Vec<RunningApp>) -> Vec<RunningApp> {
     let mut seen = std::collections::HashSet::new();
     apps.retain(|a| seen.insert(a.exe.to_lowercase()));
@@ -426,11 +430,13 @@ fn tidy_apps(mut apps: Vec<RunningApp>) -> Vec<RunningApp> {
     apps
 }
 
+#[cfg(any(test, windows))]
 fn exe_stem(exe: &str) -> String {
     std::path::Path::new(exe).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| exe.to_string())
 }
 
 /// Bitwise CRC-32 table for PNG chunks, built at compile time.
+#[cfg(any(test, windows))]
 const CRC_TABLE: [u32; 256] = {
     let mut t = [0u32; 256];
     let mut n = 0;
@@ -447,6 +453,7 @@ const CRC_TABLE: [u32; 256] = {
     t
 };
 
+#[cfg(any(test, windows))]
 fn crc32(parts: &[&[u8]]) -> u32 {
     let mut c = 0xFFFF_FFFFu32;
     for b in parts.iter().flat_map(|p| p.iter()) {
@@ -455,6 +462,7 @@ fn crc32(parts: &[&[u8]]) -> u32 {
     c ^ 0xFFFF_FFFF
 }
 
+#[cfg(any(test, windows))]
 fn adler32(data: &[u8]) -> u32 {
     let (mut a, mut b) = (1u32, 0u32);
     for chunk in data.chunks(5552) {
@@ -469,6 +477,7 @@ fn adler32(data: &[u8]) -> u32 {
 }
 
 /// An RGBA image as PNG. The pixels go in uncompressed (stored deflate blocks), which is fine for 32x32 icons.
+#[cfg(any(test, windows))]
 fn encode_png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
     let row = w as usize * 4;
     let mut raw = Vec::with_capacity((row + 1) * h as usize);
@@ -505,6 +514,7 @@ fn encode_png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
 }
 
 /// A 32-bit top-down BGRA bitmap as GetDIBits returns it.
+#[cfg(any(test, windows))]
 struct Bits {
     w: u32,
     h: u32,
@@ -513,6 +523,7 @@ struct Bits {
 
 /// Turns an icon's colour and mask bitmaps into straight RGBA.
 /// Icons without an alpha channel take it from the AND mask, where a set bit means transparent.
+#[cfg(any(test, windows))]
 fn icon_rgba(color: Option<Bits>, mask: Option<Bits>) -> Option<Bits> {
     let opaque = |m: &Bits, i: usize| m.px.get(i * 4).is_some_and(|&v| v == 0);
     match color {
@@ -886,4 +897,47 @@ mod app_tests {
         }
         assert!(!apps.is_empty());
     }
+}
+
+#[cfg(target_os = "linux")]
+pub fn iproute2_path() -> &'static str {
+    // The network service must never search a caller-controlled PATH.
+    if std::path::Path::new("/usr/bin/ip").is_file() { "/usr/bin/ip" } else { "/usr/sbin/ip" }
+}
+
+#[cfg(target_os = "linux")]
+pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
+    let out = std::process::Command::new(iproute2_path()).args(["-j", "-d", "address", "show"]).output()?;
+    anyhow::ensure!(out.status.success(), "ip address failed");
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout)?;
+    rows.into_iter()
+        .map(|r| {
+            let kind = r["linkinfo"]["info_kind"].as_str().unwrap_or_default();
+            let name = r["ifname"].as_str().ok_or_else(|| anyhow::anyhow!("Missing interface name"))?.to_owned();
+            let mut a = Adapter {
+                luid: r["ifindex"].as_u64().unwrap_or_default(),
+                name,
+                description: kind.into(),
+                if_type: match kind {
+                    "tun" | "wireguard" | "xfrm" | "gre" => IF_TYPE_TUNNEL,
+                    "" if r["link_type"] == "ether" => 6,
+                    _ => 1,
+                },
+                up: r["flags"].as_array().is_some_and(|f| f.iter().any(|v| v == "UP")),
+                ipv4: vec![],
+                ipv6: vec![],
+                dialup_vpn: false,
+            };
+            for addr in r["addr_info"].as_array().into_iter().flatten() {
+                if let Some(ip) = addr["local"].as_str() {
+                    if let Ok(v) = ip.parse() {
+                        a.ipv4.push((v, addr["prefixlen"].as_u64().unwrap_or(32) as u8))
+                    } else if let Ok(v) = ip.parse() {
+                        a.ipv6.push(v)
+                    }
+                }
+            }
+            Ok(a)
+        })
+        .collect()
 }

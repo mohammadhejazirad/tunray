@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
+[Unit]
+Description=TunRay network service for UID %i
+Requires=tunray-vpn@%i.socket
+After=tunray-vpn@%i.socket
+PartOf=tunray-vpn@%i.socket
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/TunRay/tunray-svc %i
+ExecStopPost=/usr/lib/TunRay/tunray-svc cleanup
+DynamicUser=yes
+User=tunray-network
+RuntimeDirectory=tunray-vpn-%i
+RuntimeDirectoryMode=0700
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+DevicePolicy=closed
+DeviceAllow=/dev/net/tun rw
+LockPersonality=yes
+UMask=0077
+LimitCORE=0
+KillMode=control-group
+TimeoutStopSec=15

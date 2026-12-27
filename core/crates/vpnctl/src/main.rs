@@ -4,7 +4,9 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+#[cfg(windows)]
 mod svc;
+#[cfg(windows)]
 mod tuntest;
 
 use anyhow::{Context, Result, bail};
@@ -72,6 +74,7 @@ enum Cmd {
     #[command(about = "Show and verify the pinned Xray core")]
     Core,
     /// Live VPN-mode test, run elevated; ends itself when the heartbeat file in --dir goes stale
+    #[cfg(windows)]
     TunTest {
         target: String,
         #[arg(long, default_value_t = 15)]
@@ -85,6 +88,7 @@ enum Cmd {
     /// Show network adapters, conflicting VPN or proxy apps, and the subnet TUN would use (read-only)
     Env,
     /// Talk to the VPN-mode service (vpn-svc) over its pipe
+    #[cfg(windows)]
     Svc {
         #[command(subcommand)]
         cmd: svc::SvcCmd,
@@ -108,6 +112,8 @@ fn data_dir() -> PathBuf {
 
 fn load(store: &PathBuf) -> Result<Vec<Profile>> {
     let bytes = std::fs::read(store).with_context(|| format!("no servers yet; run `vpnctl import` first ({})", store.display()))?;
+    #[cfg(target_os = "linux")]
+    let bytes = vpn_core::vault::Vault::default().open(store.parent().unwrap_or(std::path::Path::new(".")), "profiles.json", &bytes)?;
     Ok(serde_json::from_slice(&bytes)?)
 }
 
@@ -116,7 +122,10 @@ fn save(store: &PathBuf, profiles: &[Profile]) -> Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = store.with_extension("tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(profiles)?)?;
+    let bytes = serde_json::to_vec_pretty(profiles)?;
+    #[cfg(target_os = "linux")]
+    let bytes = vpn_core::vault::Vault::default().seal(store.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new(".")), "profiles.json", &bytes)?;
+    std::fs::write(&tmp, bytes)?;
     std::fs::rename(tmp, store)?;
     Ok(())
 }
@@ -164,7 +173,12 @@ async fn run_tests(bin: &std::path::Path, profiles: &[Profile], ping: bool, opts
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter(std::env::var("VPN_LOG").unwrap_or_else(|_| "warn".into())).with_writer(std::io::stderr).init();
     let cli = Cli::parse();
-    let store = cli.store.unwrap_or_else(|| data_dir().join("profiles.json"));
+    let store = cli.store.unwrap_or_else(|| {
+        let root = data_dir();
+        #[cfg(target_os = "linux")]
+        let root = root.join("cli");
+        root.join("profiles.json")
+    });
     let cores = CoreStore::new(cli.cores.unwrap_or_else(|| {
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
         [exe_dir.join("cores"), exe_dir.join("../../cores"), PathBuf::from("cores")].into_iter().find(|p| p.exists()).unwrap_or_else(|| PathBuf::from("cores"))
@@ -180,7 +194,7 @@ async fn main() -> Result<()> {
                 source.clone()
             };
             let report = import_text(&text);
-            let mut profiles = if append { load(&store).unwrap_or_default() } else { Vec::new() };
+            let mut profiles = if append && store.try_exists()? { load(&store)? } else { Vec::new() };
             let before = profiles.len();
             for p in report.profiles {
                 if !profiles.iter().any(|x| x.id == p.id) {
@@ -293,7 +307,9 @@ async fn main() -> Result<()> {
                 let subnet = vpn_core::netenv::pick_tun_subnet(&used).context("no free subnet for VPN mode")?;
                 let cfg = vpn_core::xray::config::tun_config(p, &local, &vpn_core::xray::config::TunOptions { subnet, ..Default::default() })?;
                 let (_, bin) = cores.active_binary()?;
-                cores.verify_wintun(&cores.state()?.active)?;
+                if cfg!(windows) {
+                    cores.verify_wintun(&cores.state()?.active)?;
+                }
                 match vpn_core::xray::core::config_check(&bin, &cfg).await {
                     Ok(()) => eprintln!("Xray accepted the VPN-mode config (subnet {}/{}). Nothing was started.", subnet.0, subnet.1),
                     Err(e) => eprintln!("Xray rejected the VPN-mode config: {e:#}"),
@@ -310,11 +326,13 @@ async fn main() -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&cfg)?);
             }
         }
+        #[cfg(windows)]
         Cmd::TunTest { target, minutes, dir, chain } => {
             let profiles = load(&store)?;
             let p = pick(&profiles, &target)?;
             tuntest::run(&cores, p, minutes, &dir, chain).await?;
         }
+        #[cfg(windows)]
         Cmd::Svc { cmd, any_owner } => {
             svc::run(cmd, any_owner, |target| Ok(pick(&load(&store)?, target)?.clone())).await?;
         }

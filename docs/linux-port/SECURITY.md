@@ -1,0 +1,9 @@
+# Linux threat model
+
+Other UIDs must not read the user's engine state. Runtime and engine data directories must be private and user-owned. The socket never listens on TCP. Same-UID processes can still control the engine, read profile files and reach the local proxy. Keep LAN sharing off. Do not run these packages from a shared writable mount. Check published hashes through a separate trusted channel before installation.
+
+Xray is verified at staging and runtime. Keep its directory read-only to other accounts. This does not secure a compromised user account, file replacement during launch or arbitrary local development overrides. The Linux updater makes no release checks. CSP and the Windows signing key are unchanged.
+
+OpenVPN password references use libsecret through Python GI. The helper receives secrets on stdin and returns them through a pipe. Profiles and subscription data use ring AES-256-GCM with random nonces and the logical filename as associated data. A random key is saved through the desktop Secret Service. Only an opaque keyring.ref is stored beside the encrypted files. Local proxy credentials are session-only. The developer CLI keeps a separate store under cli. Protect manually exported JSON backups as plaintext. Settings, logs and results are unencrypted. Avoid putting tokens in custom test addresses. No untrusted profile or downloaded sidecar runs with elevated permissions.
+
+The installed service and its Xray child run as tunray-network with CAP_NET_ADMIN. PolicyKit permits this account to set DNS servers and domains through resolved. These permissions apply host-wide. Only enable the socket for a trusted UID. The service checks peer credentials and accepts typed profiles. A compromised service could change routes or DNS. There is no firewall enforcement or guarantee against DNS leaks.

@@ -111,6 +111,9 @@ pub struct Stored {
 static STORED: Mutex<Option<Stored>> = Mutex::new(None);
 
 fn path() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    let base = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("Missing HOME")).join(".local/state"));
+    #[cfg(windows)]
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     base.join("app.tunray.desktop").join("window.json")
 }

@@ -40,6 +40,8 @@ enum Fault {
 }
 
 pub struct Store {
+    #[cfg(target_os = "linux")]
+    vault: Option<vpn_core::vault::Vault>,
     dir: PathBuf,
     // One lock for loads and saves, so two saves never write the same temp file at once.
     state: Mutex<State>,
@@ -61,10 +63,31 @@ impl Store {
     pub fn new(dir: PathBuf) -> Self {
         Self {
             dir,
+            #[cfg(target_os = "linux")]
+            vault: Some(Default::default()),
             state: Mutex::new(State::default()),
             #[cfg(test)]
             fault: Mutex::new(None),
         }
+    }
+
+    #[cfg(test)]
+    pub fn fixture(dir: PathBuf) -> Self {
+        Self {
+            #[cfg(target_os = "linux")]
+            vault: None,
+            ..Self::new(dir)
+        }
+    }
+
+    fn decode(&self, _name: &str, bytes: Vec<u8>) -> io::Result<Vec<u8>> {
+        #[cfg(target_os = "linux")]
+        if matches!(_name, "profiles.json" | "subscriptions.json")
+            && let Some(v) = &self.vault
+        {
+            return v.open(&self.dir, _name, &bytes);
+        }
+        Ok(bytes)
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -76,7 +99,7 @@ impl Store {
     pub fn load<T: DeserializeOwned>(&self, name: &str, notes: &mut Vec<String>) -> Option<T> {
         let mut st = self.state();
         let path = self.dir.join(name);
-        match fs::read(&path) {
+        match fs::read(&path).and_then(|b| self.decode(name, b)) {
             Ok(bytes) => match serde_json::from_slice::<T>(&bytes) {
                 Ok(v) => {
                     st.good.insert(name.into());
@@ -88,8 +111,8 @@ impl Store {
                     } else {
                         format!("{name} couldn't be read when TunRay started. It may be damaged or saved by a newer TunRay ({e}).")
                     };
-                    let copy = keep_copy(&path, &bytes);
-                    let recovered = recover::<T>(&path);
+                    let copy = fs::read(&path).and_then(|raw| keep_copy(&path, &raw));
+                    let recovered = self.recover::<T>(name, &path);
                     match (&copy, recovered) {
                         (Ok(c), Some((v, from))) => {
                             notes.push(format!("{reason} It was kept as {} and TunRay loaded the last good version from {}.", c.display(), from.display()));
@@ -109,7 +132,7 @@ impl Store {
                 }
             },
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let (v, from) = recover::<T>(&path)?;
+                let (v, from) = self.recover::<T>(name, &path)?;
                 notes.push(format!("{name} was missing, so TunRay loaded the last good version from {}.", from.display()));
                 Some(v)
             }
@@ -148,6 +171,7 @@ impl Store {
     }
 
     /// Writes `name` so that a crash or a failed write at any point leaves either the old or the new complete file.
+    #[cfg(any(windows, test))]
     pub fn save(&self, name: &str, bytes: &[u8]) -> Result<(), SaveError> {
         self.save_as(name, bytes, self.ticket())
     }
@@ -164,6 +188,26 @@ impl Store {
         fs::create_dir_all(&self.dir).map_err(SaveError::Io)?;
         let path = self.dir.join(name);
         let old = fs::read(&path).ok();
+        #[cfg(target_os = "linux")]
+        let sealed;
+        #[cfg(target_os = "linux")]
+        let bytes = if matches!(name, "profiles.json" | "subscriptions.json")
+            && let Some(v) = &self.vault
+        {
+            if bytes == b"[]" && old.is_none() {
+                st.saved.insert(name.into(), ticket);
+                return Ok(());
+            }
+            if old.as_ref().is_some_and(|b| v.open(&self.dir, name, b).is_ok_and(|plain| plain == bytes)) {
+                st.good.insert(name.into());
+                st.saved.insert(name.into(), ticket);
+                return Ok(());
+            }
+            sealed = v.seal(&self.dir, name, bytes).map_err(SaveError::Io)?;
+            sealed.as_slice()
+        } else {
+            bytes
+        };
         if old.as_deref() == Some(bytes) {
             st.good.insert(name.into());
             st.saved.insert(name.into(), ticket);
@@ -219,11 +263,12 @@ impl Store {
     }
 }
 
-/// A complete `.tmp` left by a save that stopped before its rename is newer than `.bak`, so it's tried first.
-fn recover<T: DeserializeOwned>(path: &Path) -> Option<(T, PathBuf)> {
-    ["tmp", "bak"].into_iter().map(|ext| path.with_extension(ext)).find_map(|p| fs::read(&p).ok().and_then(|b| serde_json::from_slice(&b).ok()).map(|v| (v, p)))
+impl Store {
+    /// A complete temporary file is newer than the backup.
+    fn recover<T: DeserializeOwned>(&self, name: &str, path: &Path) -> Option<(T, PathBuf)> {
+        ["tmp", "bak"].into_iter().map(|ext| path.with_extension(ext)).find_map(|p| fs::read(&p).and_then(|b| self.decode(name, b)).ok().and_then(|b| serde_json::from_slice(&b).ok()).map(|v| (v, p)))
+    }
 }
-
 fn copy_name(path: &Path) -> PathBuf {
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     path.with_extension(format!("unreadable-{ms}.json"))
@@ -277,7 +322,7 @@ mod tests {
         let bad = br#"[{"id":"a","name":"x","protocol":{"type":"from-a-newer-version"}}]"#;
         fs::write(d.join("profiles.json"), bad).unwrap();
         let mut notes = Vec::new();
-        let loaded: Option<Vec<vpn_core::Profile>> = Store::new(d.clone()).load("profiles.json", &mut notes);
+        let loaded: Option<Vec<vpn_core::Profile>> = Store::fixture(d.clone()).load("profiles.json", &mut notes);
         assert!(loaded.is_none());
         let copies = kept(&d);
         assert_eq!(copies.len(), 1);
@@ -290,10 +335,10 @@ mod tests {
     fn a_missing_or_good_file_keeps_no_copy() {
         let d = dir("good");
         let mut notes = Vec::new();
-        let missing: Option<Settings> = Store::new(d.clone()).load("settings.json", &mut notes);
+        let missing: Option<Settings> = Store::fixture(d.clone()).load("settings.json", &mut notes);
         assert!(missing.is_none());
         fs::write(d.join("settings.json"), serde_json::to_vec(&Settings { socks_port: 20808, ..Settings::default() }).unwrap()).unwrap();
-        let good: Settings = Store::new(d.clone()).load("settings.json", &mut notes).unwrap();
+        let good: Settings = Store::fixture(d.clone()).load("settings.json", &mut notes).unwrap();
         assert_eq!(good.socks_port, 20808);
         assert!(kept(&d).is_empty() && notes.is_empty());
         let _ = fs::remove_dir_all(&d);
@@ -306,7 +351,7 @@ mod tests {
 
     /// Loads `name` with a fresh store (as at launch), then tries to save over it the way `persist` does.
     fn load_then_save(d: &Path, name: &str) -> (Store, Option<Subs>, Vec<String>, Result<(), SaveError>) {
-        let store = Store::new(d.to_path_buf());
+        let store = Store::fixture(d.to_path_buf());
         let mut notes = Vec::new();
         let loaded: Option<Subs> = store.load(name, &mut notes);
         let saved = store.save(name, b"[]");
@@ -380,7 +425,7 @@ mod tests {
         let d = dir("locked-save");
         let path = d.join("subscriptions.json");
         fs::write(&path, GOOD).unwrap();
-        let store = Store::new(d.clone());
+        let store = Store::fixture(d.clone());
         assert!(store.load::<Subs>("subscriptions.json", &mut Vec::new()).is_some());
         let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
         assert!(matches!(store.save("subscriptions.json", NEWER), Err(SaveError::Io(_))));
@@ -443,7 +488,7 @@ mod tests {
         fs::write(&path, torn).unwrap();
         fs::write(path.with_extension("tmp"), torn).unwrap();
         fs::write(path.with_extension("bak"), GOOD).unwrap();
-        let store = Store::new(d.clone());
+        let store = Store::fixture(d.clone());
         let mut notes = Vec::new();
         let loaded: Subs = store.load("subscriptions.json", &mut notes).unwrap();
         assert_eq!(loaded[0].id, "a");
@@ -463,7 +508,7 @@ mod tests {
         fs::write(path.with_extension("tmp"), &NEWER[..10]).unwrap();
         fs::write(path.with_extension("bak"), GOOD).unwrap();
         let mut notes = Vec::new();
-        let loaded: Subs = Store::new(d.clone()).load("subscriptions.json", &mut notes).unwrap();
+        let loaded: Subs = Store::fixture(d.clone()).load("subscriptions.json", &mut notes).unwrap();
         assert_eq!(loaded[0].id, "a");
         assert!(notes[0].contains("was missing"), "{notes:?}");
         let _ = fs::remove_dir_all(&d);
@@ -474,7 +519,7 @@ mod tests {
         let d = dir("full");
         let path = d.join("subscriptions.json");
         fs::write(&path, GOOD).unwrap();
-        let store = Store::new(d.clone());
+        let store = Store::fixture(d.clone());
         assert!(store.load::<Subs>("subscriptions.json", &mut Vec::new()).is_some());
         *store.fault.lock().unwrap() = Some(Fault::DiskFullAfter(7));
         match store.save("subscriptions.json", NEWER) {
@@ -494,19 +539,19 @@ mod tests {
         let d = dir("stopped");
         let path = d.join("subscriptions.json");
         fs::write(&path, GOOD).unwrap();
-        let store = Store::new(d.clone());
+        let store = Store::fixture(d.clone());
         assert!(store.load::<Subs>("subscriptions.json", &mut Vec::new()).is_some());
         *store.fault.lock().unwrap() = Some(Fault::StopBeforeRename);
         assert!(store.save("subscriptions.json", NEWER).is_err());
         drop(store);
         // Next launch: the old file is complete and loads as it was.
         assert_eq!(fs::read(&path).unwrap(), GOOD);
-        let again: Subs = Store::new(d.clone()).load("subscriptions.json", &mut Vec::new()).unwrap();
+        let again: Subs = Store::fixture(d.clone()).load("subscriptions.json", &mut Vec::new()).unwrap();
         assert_eq!(again[0].id, "a");
         // If the main file was lost as well, the complete temp file is the newest good copy.
         fs::write(&path, b"").unwrap();
         let mut notes = Vec::new();
-        let newest: Subs = Store::new(d.clone()).load("subscriptions.json", &mut notes).unwrap();
+        let newest: Subs = Store::fixture(d.clone()).load("subscriptions.json", &mut notes).unwrap();
         assert_eq!(newest[0].id, "b");
         assert!(notes[0].contains("subscriptions.tmp"), "{notes:?}");
         let _ = fs::remove_dir_all(&d);
@@ -517,7 +562,7 @@ mod tests {
         let d = dir("bak");
         let path = d.join("subscriptions.json");
         fs::write(&path, GOOD).unwrap();
-        let store = Store::new(d.clone());
+        let store = Store::fixture(d.clone());
         assert!(store.load::<Subs>("subscriptions.json", &mut Vec::new()).is_some());
         store.save("subscriptions.json", NEWER).unwrap();
         assert_eq!(fs::read(&path).unwrap(), NEWER);
@@ -531,7 +576,7 @@ mod tests {
         let d = dir("concurrent");
         let path = d.join("subscriptions.json");
         fs::write(&path, GOOD).unwrap();
-        let store = std::sync::Arc::new(Store::new(d.clone()));
+        let store = std::sync::Arc::new(Store::fixture(d.clone()));
         assert!(store.load::<Subs>("subscriptions.json", &mut Vec::new()).is_some());
         let payload = |t: usize, i: usize| serde_json::to_vec_pretty(&serde_json::json!([{ "id": format!("{t}-{i}"), "name": "x".repeat(4000), "url": "u" }])).unwrap();
         let threads: Vec<_> = (0..16)
@@ -614,7 +659,7 @@ mod tests {
     #[test]
     fn a_late_save_of_older_data_is_skipped() {
         let dir = dir("ticket");
-        let store = Store::new(dir.clone());
+        let store = Store::fixture(dir.clone());
         let early = store.ticket();
         store.save("settings.json", b"2").unwrap();
         store.save_as("settings.json", b"1", early).unwrap();

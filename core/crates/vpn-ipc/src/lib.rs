@@ -451,6 +451,9 @@ pub struct ConnView {
     /// mode was on, and the engine is checking whether it still runs) or "unknown" (not checked yet).
     #[serde(default)]
     pub vpn_service: String,
+    /// Linux desktop integration. Absent for older engines and other platforms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linux_gnome: Option<bool>,
     /// The kill switch blocks traffic outside VPN mode's tunnel and no session carries it, so apps can't reach the
     /// internet until VPN mode runs again or the user disconnects.
     #[serde(default)]
@@ -824,3 +827,6 @@ mod tests {
         assert_eq!(j["traffic"], serde_json::json!({ "up_total": 5, "down_total": 9 }));
     }
 }
+
+#[cfg(target_os = "linux")]
+pub mod linux;

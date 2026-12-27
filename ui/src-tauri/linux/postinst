@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
+set -eu
+chmod 0644 /usr/lib/systemd/system/tunray-vpn@.service /usr/lib/systemd/system/tunray-vpn@.socket
+# Ubuntu dbus-daemon cannot authenticate transient UIDs for resolved.
+printf "%s\n" 'u tunray-network - "TunRay VPN network service" /nonexistent /usr/sbin/nologin' | systemd-sysusers -
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    for f in /etc/systemd/system/sockets.target.wants/tunray-vpn@*.socket; do
+        if [ -L "$f" ]; then systemctl start "${f##*/}"; fi
+    done
+fi
