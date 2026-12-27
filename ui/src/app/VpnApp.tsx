@@ -919,6 +919,7 @@ export default function VpnApp() {
           <span className="wm" aria-hidden>
             TunRay
           </span>
+          <small className="brand-version" dir="ltr">v{__APP_VERSION__}</small>
           {kind === 'demo' && <span className="demo">{t('Demo data')}</span>}
           <UpdatePill />
         </div>

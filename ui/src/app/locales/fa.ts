@@ -2,6 +2,11 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 const dict: Record<string, string> = {
+  "Check the community fork on GitHub. Installation needs administrator approval.": "بررسی نسخهٔ جدید در فورک گیت‌هاب. نصب به تأیید مدیر سیستم نیاز دارد.",
+  "Disconnect before installing an update.": "پیش از نصب به‌روزرسانی، اتصال را قطع کنید.",
+  "Update installed. Quit and reopen TunRay.": "به‌روزرسانی نصب شد. از TunRay خارج شوید و دوباره آن را باز کنید.",
+  "Updates": "به‌روزرسانی‌ها",
+  "Install update": "نصب به‌روزرسانی",
   "Only apps configured to use the local proxy ports.": "فقط برنامه‌هایی که از پورت‌های پروکسی محلی استفاده می‌کنند.",
   "Applies to apps using GNOME proxy settings. GNOME exceptions are preserved.": "برای برنامه‌هایی که از تنظیمات پروکسی GNOME استفاده می‌کنند. استثناهای GNOME حفظ می‌شوند.",
   "System proxy requires GNOME.": "پروکسی سیستم به GNOME نیاز دارد.",

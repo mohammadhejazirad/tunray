@@ -19,6 +19,8 @@ pub enum LinkEvent {
 
 pub struct SvcLink {
     tx: mpsc::UnboundedSender<Ask>,
+    #[cfg(target_os = "linux")]
+    approved: tokio::sync::OnceCell<()>,
 }
 
 impl SvcLink {
@@ -58,7 +60,11 @@ impl SvcLink {
             }
             on_event(LinkEvent::Dropped);
         });
-        Ok(Self { tx })
+        Ok(Self {
+            tx,
+            #[cfg(target_os = "linux")]
+            approved: tokio::sync::OnceCell::new(),
+        })
     }
 
     pub fn alive(&self) -> bool {
@@ -66,6 +72,21 @@ impl SvcLink {
     }
 
     pub async fn call(&self, req: Request) -> Result<Value> {
+        #[cfg(target_os = "linux")]
+        if matches!(req, Request::Start { .. }) {
+            self.approved
+                .get_or_try_init(|| async {
+                    let status = tokio::process::Command::new("/usr/bin/pkexec")
+                        .args(["--disable-internal-agent", "/usr/lib/TunRay/tunray-svc", "authorize"])
+                        .stdin(std::process::Stdio::null())
+                        .kill_on_drop(true)
+                        .status()
+                        .await?;
+                    anyhow::ensure!(status.success(), "VPN session authorization was cancelled or failed");
+                    Ok::<(), anyhow::Error>(())
+                })
+                .await?;
+        }
         let (tx, rx) = oneshot::channel();
         self.tx.send((req, tx)).map_err(|_| anyhow!("The VPN-mode service closed the connection"))?;
         #[cfg(target_os = "linux")]

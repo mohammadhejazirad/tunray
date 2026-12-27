@@ -1,4 +1,4 @@
-# Feature parity for 0.2.12
+# Feature parity for 0.2.13
 
 Windows entries describe the existing implementation. Windows tests have not run in this workspace.
 
@@ -15,5 +15,5 @@ Windows entries describe the existing implementation. Windows tests have not run
 | Startup | Registry | Optional XDG desktop entry, unverified login |
 | Tray, shortcuts, notifications, themes, RTL | Existing shell | Shared code, desktop-specific behavior unverified |
 | VPN, DNS, IPv6 routing and firewall | Windows service, Wintun and WFP | Experimental Global and Rules TUN with resolved integration, no firewall |
-| OpenVPN | Bundled Windows binaries | Import only, no connection support |
-| Distribution | NSIS and signed updater | Unofficial local deb, AppImage and archive, manual updates only |
+| OpenVPN | Bundled Windows binaries | System OpenVPN 2.6+ with inline certificates and optional credentials, full tunnel only |
+| Distribution | NSIS and signed updater | DEB and RPM with on-demand upgrades from the fork, manual AppImage and archive downloads |

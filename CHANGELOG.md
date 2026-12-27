@@ -7,6 +7,12 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.2.13] - 2026-12-27
+
+### Added
+
+- Linux OpenVPN TUN connections, per-session polkit approval, a sidebar version label and on-demand DEB/RPM package upgrades in Settings → About.
+
 ## [0.2.12] - 2026-12-27
 
 ### Added

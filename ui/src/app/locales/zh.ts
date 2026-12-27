@@ -2,6 +2,11 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 const dict: Record<string, string> = {
+  "Check the community fork on GitHub. Installation needs administrator approval.": "检查 GitHub 社区分支的更新。安装需要管理员批准。",
+  "Disconnect before installing an update.": "请在安装更新之前断开连接。",
+  "Update installed. Quit and reopen TunRay.": "已安装更新。请退出并重新打开 TunRay。",
+  "Updates": "更新",
+  "Install update": "安装更新",
   "Only apps configured to use the local proxy ports.": "仅限配置了本地代理端口的应用。",
   "Applies to apps using GNOME proxy settings. GNOME exceptions are preserved.": "适用于使用 GNOME 代理设置的应用。保留 GNOME 例外规则。",
   "System proxy requires GNOME.": "系统代理需要 GNOME。",

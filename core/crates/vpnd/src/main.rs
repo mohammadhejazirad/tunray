@@ -293,6 +293,15 @@ async fn main() -> Result<()> {
     #[cfg(target_os = "linux")]
     vpn_core::vault::Vault::migrate(&data)?;
     let daemon = Daemon::new(data, CoreStore::new(cores_dir()));
+    #[cfg(target_os = "linux")]
+    if std::env::var("TUNRAY_DESKTOP_PIPE").as_deref() == Ok("1") {
+        let shutdown = daemon.shutdown.clone();
+        std::thread::spawn(move || {
+            // The desktop never sends data. EOF includes crashes and forced exits.
+            let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+            shutdown.cancel();
+        });
+    }
     daemon.start_background();
     if let Some(msg) = daemon.recover() {
         tracing::warn!("{msg}");

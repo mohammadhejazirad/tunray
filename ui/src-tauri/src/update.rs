@@ -101,6 +101,8 @@ struct Outcome {
 
 #[derive(Default)]
 pub struct Updates {
+    #[cfg(target_os = "linux")]
+    pub(crate) package_lock: Mutex<()>,
     prefs: StdMutex<Prefs>,
     phase: StdMutex<Phase>,
     found: Mutex<Option<Update>>,

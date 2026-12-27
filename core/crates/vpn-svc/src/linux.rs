@@ -29,6 +29,9 @@ use vpn_core::{
 };
 use vpn_svc::proto::{self, ClientMessage, Event, Phase, Request, ServerMessage, Status};
 
+mod authorization;
+mod openvpn;
+
 const DEV: &str = "TunRay";
 const TABLE: &str = "20266";
 const PRIORITY: &str = "9988";
@@ -81,7 +84,7 @@ struct Session {
     child: Child,
     uid: u32,
     status: Status,
-    metrics: u16,
+    metrics: Option<u16>,
     generation: u64,
 }
 
@@ -107,10 +110,19 @@ fn install_routes(uid: u32, desktop: u32, subnet: std::net::Ipv4Addr, dns: IpAdd
     let addr = std::net::Ipv4Addr::from(u32::from(subnet) + 1);
     command(netenv::iproute2_path(), &["addr", "add", &format!("{addr}/30"), "dev", DEV])?;
     command(netenv::iproute2_path(), &["link", "set", "dev", DEV, "mtu", &mtu.to_string(), "up"])?;
-    let v6 = fs::read_to_string("/proc/sys/net/ipv6/conf/TunRay/disable_ipv6").is_ok_and(|v| v.trim() == "0");
-    if v6 {
+    if ipv6_enabled() {
         command(netenv::iproute2_path(), &["-6", "addr", "add", config::TUN_IPV6, "dev", DEV, "nodad"])?;
-    } else {
+    }
+    install_policy(uid, desktop, dns)
+}
+
+fn ipv6_enabled() -> bool {
+    fs::read_to_string("/proc/sys/net/ipv6/conf/TunRay/disable_ipv6").is_ok_and(|v| v.trim() == "0")
+}
+
+fn install_policy(uid: u32, desktop: u32, dns: IpAddr) -> Result<()> {
+    let v6 = ipv6_enabled();
+    if !v6 {
         ensure!(!netenv::adapters()?.iter().any(|a| a.up && !a.ipv6.is_empty() && a.name != "lo"), "IPv6 unavailable on the tunnel but enabled elsewhere");
     }
     for f in FAMILIES {
@@ -127,7 +139,7 @@ fn install_routes(uid: u32, desktop: u32, subnet: std::net::Ipv4Addr, dns: IpAdd
     }
     let resolvers = fs::read_to_string("/etc/resolv.conf")?;
     if resolvers.lines().any(|l| l.trim().starts_with("nameserver 127.0.0.53")) {
-        // Per-link settings are discarded by resolved when Xray closes its TUN.
+        // Per-link settings are discarded by resolved when the core closes its TUN.
         command("/usr/bin/resolvectl", &["dns", DEV, &dns.to_string()])?;
         command("/usr/bin/resolvectl", &["domain", DEV, "~."])?;
     }
@@ -136,6 +148,9 @@ fn install_routes(uid: u32, desktop: u32, subnet: std::net::Ipv4Addr, dns: IpAdd
 
 async fn start(plan: proto::StartPlan, uid: u32, desktop: u32, generation: u64) -> Result<Session> {
     preflight()?;
+    if matches!(plan.profile.protocol, Protocol::OpenVpn { .. }) {
+        return openvpn::start(plan, uid, desktop, generation).await;
+    }
     let store = CoreStore::new("/usr/lib/TunRay/cores");
     let (version, _) = vpn_core::xray::core::PINNED[0];
     let bin = store.verify(version)?;
@@ -164,7 +179,7 @@ async fn start(plan: proto::StartPlan, uid: u32, desktop: u32, generation: u64) 
     cfg["dns"]["servers"] = json!([{"address":format!("tcp://{dns}"),"timeoutMs":5000}]);
     cfg["log"] = json!({"loglevel":"none"});
     let child = process::spawn(&bin, &cfg).await?;
-    let mut s = Session { child, uid, metrics: ports[2], generation, status: Status::default() };
+    let mut s = Session { child, uid, metrics: Some(ports[2]), generation, status: Status::default() };
     process::wait_port_or_exit(&mut s.child, ports[0], Duration::from_secs(8)).await?;
     for _ in 0..100 {
         if owns_tun(&s.child) {
@@ -201,7 +216,6 @@ async fn handle(req: Request, session: &mut Option<Session>, uid: u32, desktop: 
         Request::Start { profile, routing, dns, mtu, probe, interface, kill_switch, fragment, .. } => {
             ensure!(kill_switch.is_none(), "Linux kill switch unavailable");
             ensure!(interface.is_none(), "Chaining through another VPN is unavailable");
-            ensure!(!matches!(profile.protocol, Protocol::OpenVpn { .. }), "Linux OpenVPN unavailable");
             let mut plan = proto::validate_start(&profile, &routing, dns.as_deref(), mtu, probe.as_deref(), None).map_err(anyhow::Error::msg)?;
             plan.fragment = proto::validate_fragment(fragment).map_err(anyhow::Error::msg)?;
             stop(session).await?;
@@ -212,7 +226,8 @@ async fn handle(req: Request, session: &mut Option<Session>, uid: u32, desktop: 
         }
         Request::Traffic => {
             if let Some(s) = session
-                && let Ok(c) = stats::read(s.metrics).await
+                && let Some(port) = s.metrics
+                && let Ok(c) = stats::read(port).await
             {
                 json!(proto::Traffic { session: s.generation, up: c.up, down: c.down, server_down: c.server_down })
             } else {
@@ -224,6 +239,8 @@ async fn handle(req: Request, session: &mut Option<Session>, uid: u32, desktop: 
 }
 
 async fn serve(stream: UnixStream, uid: u32, desktop: u32) -> Result<()> {
+    let gate = authorization::Gate::bind(&stream)?;
+    let mut approved = false;
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);
     let mut session: Option<Session> = None;
@@ -231,11 +248,22 @@ async fn serve(stream: UnixStream, uid: u32, desktop: u32) -> Result<()> {
     let mut buf = Vec::new();
     loop {
         let msg = tokio::select! {
+            root = gate.listener.accept(), if !approved => {
+                let (mut peer, _) = root?;
+                if peer.peer_cred()?.uid() == 0 && peer.write_u8(1).await.is_ok() {
+                    approved = true;
+                }
+                continue;
+            }
             line=proto::read_line_capped(&mut reader,&mut buf,proto::MAX_LINE)=>{
                 if !line?{break}
                 let ClientMessage{id,req}=serde_json::from_slice(&buf)?;
                 buf.clear();
-                let result=handle(req,&mut session,uid,desktop,id).await;
+                let result=if !approved && matches!(req, Request::Start{..}) {
+                    Err(anyhow::anyhow!("Authorize this TunRay session before connecting"))
+                } else {
+                    handle(req,&mut session,uid,desktop,id).await
+                };
                 ServerMessage::Reply{id,ok:result.is_ok(),data:result.unwrap_or_else(|e|json!({"message":format!("{e:#}")}))}
             }
             _=interval.tick()=>{
@@ -254,6 +282,9 @@ async fn serve(stream: UnixStream, uid: u32, desktop: u32) -> Result<()> {
 
 pub async fn run() -> Result<()> {
     let uid = fs::metadata("/proc/self")?.uid();
+    if uid == 0 && std::env::args().nth(1).as_deref() == Some("authorize") {
+        return authorization::confirm().await;
+    }
     ensure!(uid != 0, "The VPN service requires a dedicated non-root account");
     let arg = std::env::args().nth(1).context("Start the VPN socket through systemd")?;
     if arg == "cleanup" {

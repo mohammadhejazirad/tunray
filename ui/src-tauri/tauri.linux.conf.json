@@ -39,13 +39,16 @@
           "gsettings-desktop-schemas",
           "xdg-utils",
           "polkitd",
-          "systemd"
+          "systemd",
+          "openvpn",
+          "pkexec"
         ],
         "files": {
           "/usr/share/polkit-1/rules.d/50-tunray.rules": "linux/50-tunray.rules",
           "/usr/lib/TunRay/tunray-svc": "binaries/tunray-svc-x86_64-unknown-linux-gnu",
           "/usr/lib/systemd/system/tunray-vpn@.service": "linux/tunray-vpn@.service",
-          "/usr/lib/systemd/system/tunray-vpn@.socket": "linux/tunray-vpn@.socket"
+          "/usr/lib/systemd/system/tunray-vpn@.socket": "linux/tunray-vpn@.socket",
+          "/usr/share/polkit-1/actions/org.tunray.session.policy": "linux/org.tunray.session.policy"
         },
         "preRemoveScript": "linux/prerm",
         "postInstallScript": "linux/postinst"
@@ -59,13 +62,15 @@
           "xdg-utils",
           "polkit",
           "systemd",
-          "libxdo.so.3()(64bit)"
+          "libxdo.so.3()(64bit)",
+          "openvpn"
         ],
         "files": {
           "/usr/share/polkit-1/rules.d/50-tunray.rules": "linux/50-tunray.rules",
           "/usr/lib/TunRay/tunray-svc": "binaries/tunray-svc-x86_64-unknown-linux-gnu",
           "/usr/lib/systemd/system/tunray-vpn@.service": "linux/tunray-vpn@.service",
-          "/usr/lib/systemd/system/tunray-vpn@.socket": "linux/tunray-vpn@.socket"
+          "/usr/lib/systemd/system/tunray-vpn@.socket": "linux/tunray-vpn@.socket",
+          "/usr/share/polkit-1/actions/org.tunray.session.policy": "linux/org.tunray.session.policy"
         },
         "postInstallScript": "linux/postinst",
         "preRemoveScript": "linux/prerm"

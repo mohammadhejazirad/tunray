@@ -97,7 +97,7 @@ to run it on your own PC.
 
 **Linux preview** · [Build](docs/linux-port/BUILD.md) · [Install](docs/linux-port/INSTALLATION.md) · [Limitations](docs/linux-port/KNOWN-LIMITATIONS.md)
 
-The experimental Ubuntu x86_64 build supports App Ports and GNOME proxy settings. See the [installation guide](docs/linux-port/INSTALLATION.md) to enable experimental Global and Rules VPN modes. Linux has no kill switch or OpenVPN connections.
+The experimental Ubuntu x86_64 build supports App Ports and GNOME proxy settings. See the [installation guide](docs/linux-port/INSTALLATION.md) to enable experimental Global and Rules VPN modes. The installed Linux service also supports OpenVPN TUN profiles using the distribution package. Linux has no kill switch.
 
 | File | What it is |
 |---|---|

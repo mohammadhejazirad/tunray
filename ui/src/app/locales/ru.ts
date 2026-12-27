@@ -2,6 +2,11 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 const dict: Record<string, string> = {
+  "Check the community fork on GitHub. Installation needs administrator approval.": "Проверить обновления форка на GitHub. Для установки нужны права администратора.",
+  "Disconnect before installing an update.": "Отключитесь перед установкой обновления.",
+  "Update installed. Quit and reopen TunRay.": "Обновление установлено. Закройте TunRay и откройте снова.",
+  "Updates": "Обновления",
+  "Install update": "Установить обновление",
   "Only apps configured to use the local proxy ports.": "Только приложения, настроенные на локальные порты прокси.",
   "Applies to apps using GNOME proxy settings. GNOME exceptions are preserved.": "Для приложений с настройками прокси GNOME. Исключения GNOME сохраняются.",
   "System proxy requires GNOME.": "Для системного прокси требуется GNOME.",

@@ -24,6 +24,46 @@ import { LANGS, setLang, t, useLang } from '../i18n'
 import { setReduceMotion, useReduceMotion } from '../motion'
 import { setThemePref, useThemePref } from '../theme'
 
+function LinuxUpdates({ disconnected }: { disconnected: boolean }) {
+  const [target, setTarget] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const run = async () => {
+    setBusy(true)
+    setMessage('')
+    try {
+      const { invoke } = await import('@tauri-apps/api/core')
+      const result = await invoke<string>('linux_package_update', { target })
+      if (result === 'installed') {
+        setTarget('')
+        setMessage(t('Update installed. Quit and reopen TunRay.'))
+      } else if (result === 'current') {
+        setTarget('')
+        setMessage(t('TunRay is up to date'))
+      } else if (result === 'portable') {
+        openLink('https://github.com/mohammadhejazirad/tunray/releases/latest')
+      } else {
+        setTarget(result)
+      }
+    } catch {
+      setMessage(t('Couldn’t update'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="srow">
+      <span className="st" aria-live="polite">
+        <b>{target ? t('TunRay {v} is ready', { v: target }) : t('Updates')}</b>
+        <small>{message || (target && !disconnected ? t('Disconnect before installing an update.') : t('Check the community fork on GitHub. Installation needs administrator approval.'))}</small>
+      </span>
+      <button type="button" className="btn ghost" onClick={() => void run()} disabled={busy || (!!target && !disconnected)}>
+        {busy ? (target ? t('Updating…') : t('Checking for updates…')) : target ? t('Install update') : t('Check now')}
+      </button>
+    </div>
+  )
+}
+
 // Labels are getters so they follow the language picked after this module loads.
 const SECTIONS = [
   { id: 'language', get label() { return t('Language') }, icon: Languages },
@@ -866,7 +906,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
-                  <span>{t('Checks GitHub for a new version when you open TunRay and every 6 hours. You can turn this off under About.')}</span>
+                  <span>{linux ? t('Check the community fork on GitHub. Installation needs administrator approval.') : t('Checks GitHub for a new version when you open TunRay and every 6 hours. You can turn this off under About.')}</span>
                 </li>
                 <li>
                   <Check size={14} aria-hidden />
@@ -949,7 +989,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                   {t('Made with')} <Heart size={13} className="about-heart" aria-label={t('love')} /> {t('for everyone, everywhere')}
                 </span>
               </div>
-              {linux ? <p>{t('Install Linux updates manually from a trusted package.')}</p> : <UpdateCard />}
+              {linux ? <LinuxUpdates disconnected={ctx.snap?.conn.phase === 'off'} /> : <UpdateCard />}
             </Section>
           </div>
         </div>

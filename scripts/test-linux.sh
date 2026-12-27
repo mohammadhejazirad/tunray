@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bash scripts/fetch-cores.sh
+python3 -B scripts/test-linux-update.py
 (
   cd core
   cargo fmt --all -- --check

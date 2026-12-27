@@ -163,9 +163,14 @@ async fn open_pipe(spawn: bool) -> Result<tokio::net::UnixStream, String> {
                     if resources.is_dir() {
                         cmd.env("VPN_CORES", resources);
                     }
+                    // Keep the write end for the lifetime of the desktop process. EOF
+                    // also revokes the VPN session if the desktop unexpectedly exits.
+                    cmd.env("TUNRAY_DESKTOP_PIPE", "1").stdin(std::process::Stdio::piped());
                     let mut child = cmd.spawn().map_err(|e| format!("Cannot launch tunrayd: {e}"))?;
+                    let lifetime = child.stdin.take();
                     tokio::spawn(async move {
                         let _ = child.wait().await;
+                        drop(lifetime);
                     });
                 }
             }
@@ -295,6 +300,37 @@ fn trace(stage: &str, origin: Option<f64>) {
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
             let _ = writeln!(f, "{stage} {ms} {} {}", vpn_ipc::now_ms(), origin.unwrap_or(0.0) as u64);
         }
+    }
+}
+
+/// The webview can request a version, never a package path or installer command.
+#[tauri::command]
+async fn linux_package_update(app: AppHandle, target: String) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::current_exe().ok().as_deref() != Some(std::path::Path::new("/usr/bin/TunRay")) {
+            return Ok("portable".into());
+        }
+        let updates = app.state::<update::Updates>();
+        let _guard = updates.package_lock.try_lock().map_err(|_| "An update is already running")?;
+        if !target.is_empty() {
+            let state = call(&app.state::<Engine>(), json!({"type":"get_state"}), Duration::from_secs(5)).await?;
+            if state["conn"]["phase"] != "off" {
+                return Err("Disconnect before installing an update".into());
+            }
+        }
+        let out = tokio::process::Command::new("/usr/bin/python3")
+            .args(["-I", "-c", include_str!("../linux/update.py"), env!("CARGO_PKG_VERSION"), &target])
+            .output().await.map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err("Package update failed or cancelled".into());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (app, target);
+        Err("Linux packages only".into())
     }
 }
 
@@ -614,6 +650,7 @@ fn main() {
             hotkeys::get_hotkeys,
             hotkeys::set_hotkey,
             hotkeys::pause_hotkeys,
+            linux_package_update,
             update::update_state,
             update::update_set_auto,
             update::update_check,

@@ -1005,6 +1005,8 @@ export const CSS = `
 :root { --display:"TunRay Flags","Manrope Variable","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; }
 .hy .brand { gap:10px; padding:2px 8px 14px; }
 .hy .brand img { width:30px; height:30px; filter:drop-shadow(0 2px 6px var(--sh-45)); }
+.hy .brand .brand-version { margin-inline-start:-5px; font-size:10px; font-weight:500; color:var(--t2); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hy .side.rail .brand-version, .hy .brand:has(.demo) .brand-version { display:none; }
 .hy .brand .wm { font-family:var(--display); font-size:17px; line-height:20px; font-weight:800; letter-spacing:-.02em; color:var(--wm); }
 .hy .bar h1, .hy .set-sec h2, .hy .hero-title, .hy .cm-title, .hy .onb h2, .hy .bignums b, .hy .ih h2, .hy-dlg [data-slot=dialog-title] { font-family:var(--display); letter-spacing:-.015em; }
 .hy .bar h1 { font-weight:750; }
