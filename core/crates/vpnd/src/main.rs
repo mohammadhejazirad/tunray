@@ -266,7 +266,7 @@ async fn main() -> Result<()> {
     std::fs::create_dir_all(&data)?;
     tracing_subscriber::fmt().with_env_filter(std::env::var("VPN_LOG").unwrap_or_else(|_| "info".into())).with_ansi(false).with_writer(std::io::stderr).init();
     #[cfg(windows)]
-    let (name, mut server) = {
+    let (name, mut server, attrs) = {
         let name = pipe_name();
         // Run by Windows at sign-in after a shutdown that left the Windows proxy pointing at TunRay.
         if std::env::args().any(|a| a == "--restore-proxy") {
@@ -286,7 +286,7 @@ async fn main() -> Result<()> {
                 return Ok(());
             }
         };
-        (name, first)
+        (name, first, attrs)
     };
     #[cfg(target_os = "linux")]
     let (name, server) = ("Unix socket", linux::Listener::bind()?);

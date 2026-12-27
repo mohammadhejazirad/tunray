@@ -11,6 +11,8 @@ TunRay
 
 Enable the socket only for a trusted account. It grants control over routing on the entire host. Select VPN Mode, choose Global or Rules and connect to a tested Xray server. Portable builds require the matching installed service for VPN Mode.
 
+An experimental x86_64 RPM is also provided for recent Fedora systems with compatible libraries. Use sudo dnf install ./TunRay-0.2.12-1.x86_64.rpm and then enable the same per-user socket. Runtime compatibility with Fedora has not been verified.
+
 Alternatively run the AppImage as your desktop user. If FUSE is unavailable use the extraction option.
 
 ```bash

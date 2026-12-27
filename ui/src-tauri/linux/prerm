@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 # Copyright 2026 Mahan Imanian. See LICENSE.
 set -eu
+# RPM upgrades run the old pre-uninstall script after the new post-install.
+if [ "$1" = 1 ]; then exit 0; fi
 if [ -d /run/systemd/system ]; then
     systemctl stop 'tunray-vpn@*.socket' 'tunray-vpn@*.service'
 fi
-if [ "$1" = remove ]; then
+if [ "$1" = remove ] || [ "$1" = 0 ]; then
     for f in /etc/systemd/system/sockets.target.wants/tunray-vpn@*.socket; do
         if [ -L "$f" ]; then systemctl disable "${f##*/}"; fi
     done

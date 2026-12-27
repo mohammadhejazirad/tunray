@@ -14,4 +14,4 @@ Omit --install to check prerequisites without changing the system. The script li
 
 The Xray 26.11.9 Linux archive digest comes from the asset metadata at https://api.github.com/repos/XTLS/Xray-core/releases/tags/v26.11.9. Only xray is extracted. The executable hash is pinned separately in vpn-core. For offline staging supply XRAY_ARCHIVE=/absolute/path/to/Xray-linux-64.zip or retain the verified core. The tested proxy configs do not need geodata. Custom geodata rules have not been verified.
 
-The local baseline is Ubuntu 26.04.1. The binaries reference GLIBC_2.39. Linux CI targets a 24.04 builder and tests installation in disposable 24.04 and 26.04 containers. No Linux release is published.
+The local baseline is Ubuntu 26.04.1. The binaries reference GLIBC_2.39. Linux CI targets a 24.04 builder and tests installation in disposable 24.04 and 26.04 containers. Build from a checkout on a native Linux filesystem. The collector rejects world-writable files in DEB and RPM packages.
