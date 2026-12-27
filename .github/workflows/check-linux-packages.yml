@@ -7,8 +7,18 @@ on:
       version:
         required: true
         type: string
+      linux_run:
+        description: Linux build run ID for a private draft (leave empty for a published release)
+        type: string
+      deb_sha256:
+        description: DEB digest from the draft
+        type: string
+      rpm_sha256:
+        description: RPM digest from the draft
+        type: string
 permissions:
   contents: read
+  actions: read
 jobs:
   install:
     runs-on: ubuntu-latest
@@ -24,15 +34,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.linux_run }}
+          DEB: ${{ inputs.deb_sha256 }}
+          RPM: ${{ inputs.rpm_sha256 }}
           IMAGE: ${{ matrix.image }}
         run: |
           set -euo pipefail
           [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           ext=deb
           if [[ $IMAGE == fedora:* ]]; then ext=rpm; fi
-          gh release download "v$VERSION" -D packages -p SHA256SUMS.txt -p "*.$ext"
-          cd packages
-          sha256sum *."$ext" | grep -Fx -f SHA256SUMS.txt
+          if [[ -n $BUILD ]]; then
+            # A read-only release token cannot see drafts. Check the original
+            # build against independently supplied GitHub release asset digests.
+            [[ $BUILD =~ ^[0-9]+$ && $DEB =~ ^[a-f0-9]{64}$ && $RPM =~ ^[a-f0-9]{64}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" | jq -e '.path == ".github/workflows/linux.yml" and .head_branch == "main" and .event == "workflow_dispatch" and .conclusion == "success"'
+            gh run download "$BUILD" -n tunray-linux-preview -D packages
+            cd packages
+            printf '%s  %s\n' "$DEB" "TunRay_${VERSION}_amd64.deb" "$RPM" "TunRay-$VERSION-1.x86_64.rpm" | sha256sum -c -
+          else
+            gh release download "v$VERSION" -D packages -p SHA256SUMS.txt -p "*.$ext"
+            cd packages
+          fi
+          files=(*."$ext")
+          [[ ${#files[@]} == 1 ]]
+          sha256sum "${files[0]}" | grep -Fx -f SHA256SUMS.txt
       - name: Install, check dependencies, exercise the daemon as a desktop user and uninstall
         env:
           IMAGE: ${{ matrix.image }}
