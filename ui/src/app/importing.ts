@@ -52,7 +52,7 @@ export async function fileSource(file: File, siblings: File[] = []): Promise<Imp
   return { from: 'file', name: file.name, base64, siblings: picked }
 }
 
-const PROTOCOL: Record<string, string> = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard', socks: 'SOCKS', socks5: 'SOCKS' }
+const PROTOCOL: Record<string, string> = { cisco: 'Cisco AnyConnect', anyconnect: 'Cisco AnyConnect', vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hy2: 'Hysteria2', hysteria2: 'Hysteria2', wireguard: 'WireGuard', wg: 'WireGuard', socks: 'SOCKS', socks5: 'SOCKS' }
 
 type Json = Record<string, unknown>
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)

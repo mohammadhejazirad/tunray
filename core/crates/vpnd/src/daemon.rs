@@ -479,16 +479,16 @@ fn sibling_files(siblings: &[SiblingFile]) -> Result<Vec<vpn_core::parse::ovpn::
 /// so a server imported by an older version still passes the service's check.
 fn plain_sign_in(p: &Profile) -> Result<Profile> {
     let mut p = p.clone();
-    if let vpn_core::model::Protocol::OpenVpn { config, auth, .. } = &mut p.protocol {
+    if let vpn_core::model::Protocol::OpenVpn { config, .. } = &mut p.protocol {
         let fresh = vpn_core::parse::ovpn::parse_ovpn(config, None).map_err(|e| anyhow::anyhow!("This OpenVPN config can't be used: {e}"))?;
         if let vpn_core::model::Protocol::OpenVpn { config: clean, .. } = fresh.profile.protocol {
             *config = clean;
         }
-        if let Some(a) = auth
-            && vpn_core::secret::is_protected(&a.password)
-        {
-            a.password = vpn_core::secret::unprotect(&a.password)?;
-        }
+    }
+    if let Some(Some(a)) = p.protocol.sign_in_mut()
+        && vpn_core::secret::is_protected(&a.password)
+    {
+        a.password = vpn_core::secret::unprotect(&a.password)?;
     }
     Ok(p)
 }
@@ -1435,9 +1435,9 @@ impl Daemon {
                     real: r.real,
                     tested_at: r.tested_at,
                     via_vpn: r.via_vpn,
-                    vpn_only: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }),
-                    needs_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { needs_auth: true, .. }),
-                    has_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { auth: Some(_), .. }),
+                    vpn_only: p.protocol.vpn_only(),
+                    needs_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { needs_auth: true, .. } | vpn_core::model::Protocol::Cisco { .. }),
+                    has_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { auth: Some(_), .. } | vpn_core::model::Protocol::Cisco { auth: Some(_) }),
                     speed: r.speed,
                     speed_at: r.speed_at,
                     hops_ports: vpn_core::antifilter::hops_ports(p),
@@ -1616,7 +1616,7 @@ impl Daemon {
             self.push_log("info", "app", format!("Import left out {n}"));
         }
         for p in &mut report.profiles {
-            if let vpn_core::model::Protocol::OpenVpn { auth, .. } = &mut p.protocol
+            if let Some(auth) = p.protocol.sign_in_mut()
                 && let Some(a) = auth
                 && !vpn_core::secret::is_protected(&a.password)
             {
@@ -1670,13 +1670,13 @@ impl Daemon {
 
     pub async fn set_server_auth(self: &Arc<Self>, id: String, username: String, password: String) -> Result<()> {
         let username = username.trim().to_string();
-        if username.is_empty() || username.len() > 512 || password.len() > 512 {
+        if username.is_empty() || username.len() > 512 || password.is_empty() || password.len() > 512 || username.chars().chain(password.chars()).any(char::is_control) {
             bail!("Enter a username and a password of up to 512 characters");
         }
         let protected = vpn_core::secret::protect(&password)?;
         let mut inner = self.inner.lock().await;
         let p = inner.profiles.iter_mut().find(|p| p.id == id).context("That server no longer exists")?;
-        let vpn_core::model::Protocol::OpenVpn { auth, .. } = &mut p.protocol else { bail!("Only OpenVPN servers take a username and password") };
+        let Some(auth) = p.protocol.sign_in_mut() else { bail!("This server does not take a VPN sign-in") };
         *auth = Some(vpn_core::model::OvpnAuth { username, password: protected });
         self.persist(&inner);
         drop(inner);
@@ -1977,7 +1977,7 @@ impl Daemon {
         let send = |r: &tester::TestResult| {
             let _ = tx.send(r.clone());
         };
-        let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+        let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| p.protocol.vpn_only());
         let ovpn_task = {
             let (tx, opts, cancel) = (tx.clone(), opts.clone(), cancel.clone());
             tokio::spawn(async move { tester::reach_openvpn_all(&ovpn, &opts, &cancel, |r| drop(tx.send(r.clone()))).await })
@@ -2055,7 +2055,7 @@ impl Daemon {
             let inner = self.inner.lock().await;
             profiles.iter().map(|p| inner.with_entry(p)).collect()
         };
-        let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+        let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = profiles.iter().cloned().partition(|p| p.protocol.vpn_only());
         let mut ok = 0usize;
         for p in &ovpn {
             let outcome = if live_ovpn.as_deref() == Some(p.id.as_str()) && !cancel.is_cancelled() {
@@ -2315,7 +2315,7 @@ impl Daemon {
             let Some(live) = live.filter(|_| inner.phase == ConnPhase::On && inner.testing.is_none()) else { return };
             let Some(group) = inner.profiles.iter().find(|p| p.id == live).map(|p| p.group.clone()) else { return };
             let vpn_mode = inner.settings.vpn_mode;
-            let mut profiles: Vec<Profile> = inner.profiles.iter().filter(|p| p.group == group && (vpn_mode || !matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }))).cloned().collect();
+            let mut profiles: Vec<Profile> = inner.profiles.iter().filter(|p| p.group == group && (vpn_mode || !p.protocol.vpn_only())).cloned().collect();
             profiles.sort_by_key(|p| p.id != live);
             profiles.truncate(crate::resilience::RETEST_MAX);
             let cancel = CancellationToken::new();
@@ -2453,6 +2453,14 @@ impl Daemon {
                 return Ok(());
             }
             let profile = inner.profiles.iter().find(|p| p.id == id).map(|p| inner.with_entry(p)).context("That server no longer exists")?;
+            if let vpn_core::model::Protocol::Cisco { auth } = &profile.protocol {
+                if !cfg!(target_os = "linux") || !inner.settings.vpn_mode || inner.vpn_service == "missing" {
+                    bail!("Cisco AnyConnect requires Linux VPN mode and the installed service");
+                }
+                if auth.is_none() {
+                    bail!("Cisco AnyConnect requires a username and password");
+                }
+            }
             if let vpn_core::model::Protocol::OpenVpn { needs_auth, auth, .. } = &profile.protocol {
                 if !inner.settings.vpn_mode || inner.vpn_service == "missing" {
                     bail!("OpenVPN servers work in VPN mode only. Turn on VPN mode to use this server.");
@@ -2755,7 +2763,7 @@ impl Daemon {
         if inner.profiles.iter().any(|p| p.id == id && vpn_core::warp::needs_redial(&inner.with_entry(p))) {
             return None;
         }
-        let openvpn = inner.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+        let openvpn = inner.profiles.iter().any(|p| p.id == id && p.protocol.vpn_only());
         inner.results.get(id).and_then(|r| fresh_ms(r, now_ms(), openvpn))
     }
 
@@ -4341,7 +4349,7 @@ impl Daemon {
             }
             self.persist(&inner);
             let i = &*inner;
-            let ovpn = |id: &str| i.profiles.iter().any(|p| p.id == id && matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+            let ovpn = |id: &str| i.profiles.iter().any(|p| p.id == id && p.protocol.vpn_only());
             let action =
                 vpn_mode_action(enabled, was, i.phase == ConnPhase::Connecting, i.target.as_deref(), i.session.as_ref().map(|s| s.profile.id.as_str()), i.vpn.as_ref().map(|v| v.0.id.as_str()), ovpn);
             if let ModeAction::AfterConnect(id) = &action {
@@ -4418,7 +4426,7 @@ impl Daemon {
         // way is the fallback.
         let direct = self.inner.lock().await.results.get(&profile.id).is_some_and(|r| r.direct_around_vpn);
         // OpenVPN picks its own route to its server. Chaining through another VPN's adapter is Xray only.
-        let is_ovpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
+        let is_ovpn = profile.protocol.vpn_only();
         // The kill switch can't chain through another VPN: the service refuses it, and says so.
         let first = if direct || is_ovpn || matches!(kill, Ok(Some(_))) { None } else { other.clone() };
         // The default fingerprint and F&F go into the copy sent to the service, so the service needs no setting for them.
@@ -4549,7 +4557,7 @@ impl Daemon {
                     }
                     // A quick start keeps the test's time, so it can't keep itself fresh.
                     if fresh.is_none() || swapped {
-                        let openvpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
+                        let openvpn = profile.protocol.vpn_only();
                         record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, openvpn);
                     }
                     self.persist_later(&inner);
@@ -4999,8 +5007,8 @@ impl Daemon {
                 if &p.group == group {
                     bail!("Pick a server from outside this subscription as its entry");
                 }
-                if matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }) {
-                    bail!("An OpenVPN server can't be an entry for other servers");
+                if p.protocol.vpn_only() {
+                    bail!("A VPN-only server can't be an entry for other servers");
                 }
                 if inner.subs.iter().any(|s| s.name == p.group && s.entry.is_some()) {
                     bail!("That server has an entry server of its own. Pick one without.");
@@ -5139,8 +5147,8 @@ impl Daemon {
         };
         let new_id = self
             .put_in_place(&id, |old| {
-                if matches!(old.protocol, vpn_core::model::Protocol::OpenVpn { .. }) {
-                    bail!("OpenVPN servers have no link to edit");
+                if old.protocol.vpn_only() {
+                    bail!("VPN-only servers have no link to edit");
                 }
                 Ok(fresh)
             })
@@ -6046,7 +6054,7 @@ mod share_tests {
         assert_eq!(err(daemon.replace_server(a.id.clone(), "trojan://pw@203.0.113.2:443?sni=b.example#B".into()).await), "That link is already in your list as another server");
         assert_eq!(err(daemon.replace_server(a.id.clone(), "not a link".into()).await), "That link can't be read. The Logs page says why.");
         assert_eq!(err(daemon.replace_server(a.id.clone(), "trojan://pw@203.0.113.3:443\ntrojan://pw@203.0.113.4:443".into()).await), "Paste one link only");
-        assert_eq!(err(daemon.replace_server(o.id.clone(), "trojan://pw@203.0.113.3:443".into()).await), "OpenVPN servers have no link to edit");
+        assert_eq!(err(daemon.replace_server(o.id.clone(), "trojan://pw@203.0.113.3:443".into()).await), "VPN-only servers have no link to edit");
         assert_eq!(err(daemon.replace_server("gone".into(), "trojan://pw@203.0.113.3:443".into()).await), "That server no longer exists");
         daemon.inner.lock().await.queued = Some(a.id.clone());
         assert_eq!(err(daemon.replace_server(a.id.clone(), "trojan://pw@203.0.113.3:443".into()).await), "Disconnect from this server before you change its link");

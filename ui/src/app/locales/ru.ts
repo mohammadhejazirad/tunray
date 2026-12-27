@@ -2,6 +2,12 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 const dict: Record<string, string> = {
+  "VPN gateway addresses": "Адреса VPN-шлюзов",
+  "Enter one gateway per line. Add your username and password when connecting in VPN mode.": "По одному шлюзу в строке. Введите имя пользователя и пароль при подключении в режиме VPN.",
+  "Use a hostname or IP address with an optional port.": "Укажите имя хоста или IP-адрес. Порт указывать необязательно.",
+  "Full tunnel only. Xray rules do not apply.": "Только полный туннель. Правила Xray не применяются.",
+  "Cisco AnyConnect requires VPN mode.": "Для Cisco AnyConnect нужен режим VPN.",
+  "Enter your VPN provider credentials. TunRay protects the password using your system keyring.": "Введите данные учётной записи VPN. TunRay защищает пароль средствами операционной системы.",
   "Check the community fork on GitHub. Installation needs administrator approval.": "Проверить обновления форка на GitHub. Для установки нужны права администратора.",
   "Disconnect before installing an update.": "Отключитесь перед установкой обновления.",
   "Update installed. Quit and reopen TunRay.": "Обновление установлено. Закройте TunRay и откройте снова.",

@@ -2,6 +2,12 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 const dict: Record<string, string> = {
+  "VPN gateway addresses": "VPN 网关地址",
+  "Enter one gateway per line. Add your username and password when connecting in VPN mode.": "每行输入一个网关。在 VPN 模式连接时输入用户名和密码。",
+  "Use a hostname or IP address with an optional port.": "请输入主机名或 IP 地址，端口可选。",
+  "Full tunnel only. Xray rules do not apply.": "仅支持全隧道。Xray 规则不适用。",
+  "Cisco AnyConnect requires VPN mode.": "Cisco AnyConnect 需要 VPN 模式。",
+  "Enter your VPN provider credentials. TunRay protects the password using your system keyring.": "输入 VPN 服务商提供的账户信息。TunRay 使用系统密钥环保护密码。",
   "Check the community fork on GitHub. Installation needs administrator approval.": "检查 GitHub 社区分支的更新。安装需要管理员批准。",
   "Disconnect before installing an update.": "请在安装更新之前断开连接。",
   "Update installed. Quit and reopen TunRay.": "已安装更新。请退出并重新打开 TunRay。",

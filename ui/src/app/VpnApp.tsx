@@ -582,6 +582,10 @@ export default function VpnApp() {
     }
     if (s.vpn_only && modeOf(conn) !== 'vpn') {
       setSel(id)
+      if (s.protocol === 'Cisco AnyConnect') {
+        toast.warning(t('Cisco AnyConnect requires VPN mode.'))
+        return
+      }
       toast.warning(t('OpenVPN servers work in VPN mode only'), { description: t('Turn on VPN mode to use {name}. App ports and Whole PC run through Xray, which can\'t carry OpenVPN.', { name: s.name }) })
       return
     }
@@ -1468,7 +1472,7 @@ export default function VpnApp() {
                             </div>
                           )}
                         </div>
-                        {cur.vpn_only && <p className="only-note">{t('OpenVPN servers run in VPN mode only.')}</p>}
+                        {cur.vpn_only && <p className="only-note">{cur.protocol === 'Cisco AnyConnect' ? t('Full tunnel only. Xray rules do not apply.') : t('OpenVPN servers run in VPN mode only.')}</p>}
                         {cur.protocol === 'HTTP' && <p className="only-note">{t('HTTP proxies carry no UDP. In VPN mode, calls, games and other apps that use UDP may not work through this server.')}</p>}
                         {cur.vpn_only && otherVpn && <p className="only-note warn">{t('{name} is connected. If its firewall or kill switch is on, it blocks VPN mode and this server can\'t connect until you turn that off or disconnect it.', { name: otherVpn })}</p>}
                       </div>
@@ -1576,6 +1580,7 @@ export default function VpnApp() {
           setAddOpen(v)
           if (!v) setAddSource(undefined)
         }}
+        linux={conn?.linux_gnome != null}
         initialSource={addSource} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} servers={servers} hasSubs={subs.length > 0} onConnect={connect} />
       <WarpSetupToast servers={servers} selected={selPick} onConnect={connect} onPick={reveal} onOpen={openWarpSetup} />
       <UpdateOutcome call={call} engineReady={link.connected && snap != null} />

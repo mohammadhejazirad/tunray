@@ -34,7 +34,7 @@ function preview(filter: string, names: string[]): { kept: number } | { bad: tru
 function entryChoices(sub: SubView, subs: SubView[], servers: ServerView[]) {
   const chained = new Set(subs.filter((s) => s.entry).map((s) => s.name))
   const warp = (s: ServerView) => (s.group === 'WARP' ? 0 : 1)
-  return servers.filter((s) => s.group !== sub.name && s.protocol !== 'OpenVPN' && !chained.has(s.group)).sort((a, b) => warp(a) - warp(b))
+  return servers.filter((s) => s.group !== sub.name && s.protocol !== 'OpenVPN' && s.protocol !== 'Cisco AnyConnect' && !chained.has(s.group)).sort((a, b) => warp(a) - warp(b))
 }
 
 /** Per-subscription options: the User-Agent sent to the provider, a filter on server names, and an entry server. */

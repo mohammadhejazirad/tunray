@@ -41,7 +41,8 @@
           "polkitd",
           "systemd",
           "openvpn",
-          "pkexec"
+          "pkexec",
+          "openconnect"
         ],
         "files": {
           "/usr/share/polkit-1/rules.d/50-tunray.rules": "linux/50-tunray.rules",
@@ -63,7 +64,8 @@
           "polkit",
           "systemd",
           "libxdo.so.3()(64bit)",
-          "openvpn"
+          "openvpn",
+          "openconnect"
         ],
         "files": {
           "/usr/share/polkit-1/rules.d/50-tunray.rules": "linux/50-tunray.rules",

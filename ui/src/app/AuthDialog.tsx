@@ -8,7 +8,7 @@ import { t } from './i18n'
 import type { Request } from './types'
 import { useDark } from './theme'
 
-/** The engine stores the password protected for this Windows account. */
+/** Provider sign-in is separate from system authorization. */
 export function AuthDialog({
   server,
   onClose,
@@ -27,9 +27,9 @@ export function AuthDialog({
   const [error, setError] = useState('')
 
   useEffect(() => {
+    setUser('')
+    setPass('')
     if (server) {
-      setUser('')
-      setPass('')
       setError('')
       setBusy(false)
     }
@@ -55,7 +55,7 @@ export function AuthDialog({
           <DialogTitle>
             <KeyRound size={16} aria-hidden /> {t('Sign in to {name}', { name: server?.name ?? '' })}
           </DialogTitle>
-          <DialogDescription>{t('This OpenVPN server asks for a username and password. TunRay keeps the password encrypted for your Windows account.')}</DialogDescription>
+          <DialogDescription>{t('Enter your VPN provider credentials. TunRay protects the password using your system keyring.')}</DialogDescription>
         </div>
         <form
           className="auth-form"

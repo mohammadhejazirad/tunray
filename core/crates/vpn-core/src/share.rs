@@ -222,6 +222,7 @@ pub fn to_link(p: &Profile) -> Result<String, ShareError> {
         }
         // An http:// address is a subscription everywhere, so an HTTP proxy has no link that reads back as one.
         Protocol::Http { .. } => Err(ShareError::Unsupported("HTTP proxy")),
+        Protocol::Cisco { .. } => Err(ShareError::Unsupported("Cisco AnyConnect")),
         Protocol::OpenVpn { .. } => Err(ShareError::Unsupported("OpenVPN")),
         // No client reads WARP MASQUE from a link, and its key is this device's own.
         Protocol::Masque { .. } => Err(ShareError::Unsupported("WARP MASQUE")),

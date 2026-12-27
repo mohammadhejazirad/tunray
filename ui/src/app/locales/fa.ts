@@ -2,6 +2,12 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 const dict: Record<string, string> = {
+  "VPN gateway addresses": "نشانی سرورهای VPN",
+  "Enter one gateway per line. Add your username and password when connecting in VPN mode.": "در هر خط یک سرور وارد کنید. نام کاربری و رمز عبور را هنگام اتصال در حالت VPN وارد کنید.",
+  "Use a hostname or IP address with an optional port.": "نام میزبان یا نشانی IP را با پورت دلخواه وارد کنید.",
+  "Full tunnel only. Xray rules do not apply.": "فقط تونل کامل سیستم. قوانین Xray اعمال نمی‌شوند.",
+  "Cisco AnyConnect requires VPN mode.": "برای اتصال Cisco AnyConnect حالت VPN را فعال کنید.",
+  "Enter your VPN provider credentials. TunRay protects the password using your system keyring.": "نام کاربری و رمز عبور سرویس VPN را وارد کنید. TunRay از رمز با کمک سیستم‌عامل محافظت می‌کند.",
   "Check the community fork on GitHub. Installation needs administrator approval.": "بررسی نسخهٔ جدید در فورک گیت‌هاب. نصب به تأیید مدیر سیستم نیاز دارد.",
   "Disconnect before installing an update.": "پیش از نصب به‌روزرسانی، اتصال را قطع کنید.",
   "Update installed. Quit and reopen TunRay.": "به‌روزرسانی نصب شد. از TunRay خارج شوید و دوباره آن را باز کنید.",

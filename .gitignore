@@ -1,1 +1,4 @@
 /dist/linux/
+
+# Local VPN credentials
+/cisco_servers.txt

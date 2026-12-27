@@ -173,6 +173,8 @@ pub fn parse_link(raw: &str) -> Result<Profile, LinkError> {
     let escaped = if matches!(scheme.as_str(), "vless" | "trojan" | "hysteria2" | "hy2" | "socks" | "socks5") { escape_userinfo(s) } else { s.into() };
     let s = escaped.as_ref();
     match scheme.as_str() {
+        #[cfg(target_os = "linux")]
+        "cisco" | "anyconnect" => parse_cisco(s),
         "vless" => parse_vless(s),
         "vmess" => parse_vmess(s),
         "trojan" => parse_trojan(s),
@@ -183,6 +185,38 @@ pub fn parse_link(raw: &str) -> Result<Profile, LinkError> {
         "" => Err(LinkError::Malformed("no scheme".into())),
         other => Err(LinkError::Scheme(other.to_string())),
     }
+}
+
+#[cfg(target_os = "linux")]
+fn parse_cisco(s: &str) -> Result<Profile, LinkError> {
+    let bad = || LinkError::Malformed("Use cisco://host[:port] without credentials or options".into());
+    let authority = s.split_once("://").ok_or_else(bad)?.1.split('#').next().unwrap_or("").trim_end_matches('/');
+    if authority.is_empty() || authority.contains(['@', '/', '?', '%', '\\']) || authority.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(bad());
+    }
+    let url = Url::parse(s).map_err(|_| bad())?;
+    let address = url.host_str().ok_or_else(bad)?.trim_matches(['[', ']']).to_ascii_lowercase();
+    let port = url.port().unwrap_or(443);
+    if port == 0 || !valid_cisco_host(&address) {
+        return Err(bad());
+    }
+    Ok(finish(Profile {
+        id: String::new(),
+        name: name_of(&url, &format!("Cisco {address}")),
+        address,
+        port,
+        protocol: Protocol::Cisco { auth: None },
+        transport: Transport::Tcp { header: None, host: None, path: None },
+        security: Security::Tls { sni: None, alpn: vec![], fingerprint: None, allow_insecure: false },
+        group: String::new(),
+        extra: BTreeMap::new(),
+    }))
+}
+
+pub fn valid_cisco_host(host: &str) -> bool {
+    host.parse::<std::net::IpAddr>().is_ok()
+        || (host.len() <= 253
+            && host.split('.').all(|label| !label.is_empty() && label.len() <= 63 && !label.starts_with('-') && !label.ends_with('-') && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')))
 }
 
 fn parse_vless(s: &str) -> Result<Profile, LinkError> {
@@ -472,4 +506,31 @@ fn parse_proxy(s: &str, http: bool) -> Result<Profile, LinkError> {
         address,
         port,
     }))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod cisco_tests {
+    use super::*;
+    #[test]
+    fn gateway_identity_excludes_sign_in_and_label() {
+        let p = parse_link("cisco://VPN.EXAMPLE.org#Office").unwrap();
+        let mut other = parse_link("anyconnect://vpn.example.org:443").unwrap();
+        assert_eq!(p.port, 443);
+        assert!(p.protocol.vpn_only());
+        assert_eq!(p.id, other.id);
+        *other.protocol.sign_in_mut().unwrap() = Some(crate::model::OvpnAuth { username: "fixture".into(), password: "placeholder".into() });
+        assert_eq!(other.compute_id(), p.id);
+        assert_ne!(parse_link("cisco://vpn.example.org:8443").unwrap().id, p.id);
+        assert_eq!(parse_link("cisco://[2001:db8::1]").unwrap().address, "2001:db8::1");
+        assert!(!crate::chain::can_carry(&p, &other));
+    }
+
+    #[test]
+    fn reject_unsafe_gateway_syntax() {
+        for target in
+            ["", "-config", "name:pw@example.org", "example.org?allowInsecure=true", "example.org/path", "example.org:0", "example.org:65536", "example.org\nuser=someone", "example.org%2fother"]
+        {
+            assert!(parse_link(&format!("cisco://{target}")).is_err());
+        }
+    }
 }

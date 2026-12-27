@@ -30,6 +30,7 @@ use vpn_core::{
 use vpn_svc::proto::{self, ClientMessage, Event, Phase, Request, ServerMessage, Status};
 
 mod authorization;
+mod cisco;
 mod openvpn;
 
 const DEV: &str = "TunRay";
@@ -82,6 +83,7 @@ fn cleanup(uid: u32) -> Result<()> {
 
 struct Session {
     child: Child,
+    logout: bool,
     uid: u32,
     status: Status,
     metrics: Option<u16>,
@@ -148,6 +150,9 @@ fn install_policy(uid: u32, desktop: u32, dns: IpAddr) -> Result<()> {
 
 async fn start(plan: proto::StartPlan, uid: u32, desktop: u32, generation: u64) -> Result<Session> {
     preflight()?;
+    if matches!(plan.profile.protocol, Protocol::Cisco { .. }) {
+        return cisco::start(plan, uid, desktop, generation).await;
+    }
     if matches!(plan.profile.protocol, Protocol::OpenVpn { .. }) {
         return openvpn::start(plan, uid, desktop, generation).await;
     }
@@ -179,7 +184,7 @@ async fn start(plan: proto::StartPlan, uid: u32, desktop: u32, generation: u64) 
     cfg["dns"]["servers"] = json!([{"address":format!("tcp://{dns}"),"timeoutMs":5000}]);
     cfg["log"] = json!({"loglevel":"none"});
     let child = process::spawn(&bin, &cfg).await?;
-    let mut s = Session { child, uid, metrics: Some(ports[2]), generation, status: Status::default() };
+    let mut s = Session { child, uid, logout: false, metrics: Some(ports[2]), generation, status: Status::default() };
     process::wait_port_or_exit(&mut s.child, ports[0], Duration::from_secs(8)).await?;
     for _ in 0..100 {
         if owns_tun(&s.child) {
@@ -198,6 +203,18 @@ async fn start(plan: proto::StartPlan, uid: u32, desktop: u32, generation: u64) 
 
 async fn stop(session: &mut Option<Session>) -> Result<()> {
     if let Some(mut s) = session.take() {
+        // Give OpenConnect time to invalidate its cookie at the gateway.
+        // Leave the policy in place until the tunnel closes or we force a stop.
+        if s.logout
+            && let Some(pid) = s.child.id()
+        {
+            // SAFETY: this is our own unreaped child. Its PID cannot be reused.
+            unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+            if let Ok(result) = timeout(Duration::from_secs(2), s.child.wait()).await {
+                result?;
+                return cleanup(s.uid);
+            }
+        }
         let cleaned = cleanup(s.uid);
         s.child.kill().await?;
         cleaned?;
@@ -287,6 +304,9 @@ pub async fn run() -> Result<()> {
     }
     ensure!(uid != 0, "The VPN service requires a dedicated non-root account");
     let arg = std::env::args().nth(1).context("Start the VPN socket through systemd")?;
+    if arg == "cisco-ifup" {
+        return cisco::configure();
+    }
     if arg == "cleanup" {
         return cleanup(uid);
     }

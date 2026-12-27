@@ -151,7 +151,7 @@ pub fn link_masks(p: &Profile) -> Option<Vec<Value>> {
 /// too, and a plain connection has no hello to hide.
 pub fn fragment_applies(p: &Profile) -> bool {
     let tcp = matches!(p.transport, Transport::Tcp { .. } | Transport::Ws { .. } | Transport::Grpc { .. } | Transport::HttpUpgrade { .. } | Transport::Xhttp { .. });
-    let udp_protocol = matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. });
+    let udp_protocol = matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::Cisco { .. } | Protocol::OpenVpn { .. });
     // XHTTP with only h3 runs over QUIC, where there's no TCP hello to split.
     let quic = matches!((&p.transport, &p.security), (Transport::Xhttp { .. }, Security::Tls { alpn, .. }) if alpn.len() == 1 && alpn[0] == "h3");
     tcp && !udp_protocol && !quic && matches!(p.security, Security::Tls { .. } | Security::Reality { .. })

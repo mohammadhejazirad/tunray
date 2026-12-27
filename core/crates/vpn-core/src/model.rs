@@ -60,6 +60,11 @@ pub enum Protocol {
         user: Option<String>,
         pass: Option<String>,
     },
+    /// AnyConnect TLS gateway. Credentials are bound to this gateway and never part of a link.
+    Cisco {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        auth: Option<OvpnAuth>,
+    },
     /// An OpenVPN client config, already sanitised (see `parse::ovpn`), run by the service in VPN mode only.
     #[serde(rename = "openvpn")]
     OpenVpn {
@@ -81,6 +86,17 @@ pub struct OvpnAuth {
 }
 
 impl Protocol {
+    pub fn vpn_only(&self) -> bool {
+        matches!(self, Self::OpenVpn { .. } | Self::Cisco { .. })
+    }
+
+    pub fn sign_in_mut(&mut self) -> Option<&mut Option<OvpnAuth>> {
+        match self {
+            Self::OpenVpn { auth, .. } | Self::Cisco { auth } => Some(auth),
+            _ => None,
+        }
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Protocol::Vless { .. } => "VLESS",
@@ -92,6 +108,7 @@ impl Protocol {
             Protocol::Masque { .. } => "WARP MASQUE",
             Protocol::Socks { .. } => "SOCKS",
             Protocol::Http { .. } => "HTTP",
+            Protocol::Cisco { .. } => "Cisco AnyConnect",
             Protocol::OpenVpn { .. } => "OpenVPN",
         }
     }
@@ -162,6 +179,10 @@ impl Profile {
 
     pub fn compute_id(&self) -> String {
         let mut h = Sha256::new();
+        if matches!(self.protocol, Protocol::Cisco { .. }) {
+            h.update(format!("cisco:{}:{}", self.address.to_ascii_lowercase(), self.port));
+            return hex::encode(&h.finalize()[..6]);
+        }
         // An OpenVPN server is its config. Saved sign-in details don't make it a different server.
         if let Protocol::OpenVpn { config, .. } = &self.protocol {
             h.update(b"openvpn:");

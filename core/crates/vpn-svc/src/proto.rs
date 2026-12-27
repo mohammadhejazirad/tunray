@@ -296,6 +296,22 @@ fn valid_address(a: &str) -> bool {
 pub fn validate_profile(p: &Profile) -> Result<(), String> {
     // An OpenVPN config is multi-line text, so it gets its own check: it must already be sanitised, since the service
     // runs OpenVPN as SYSTEM and anyone who can open this pipe can send one.
+    if let Protocol::Cisco { auth } = &p.protocol {
+        let Some(a) = auth else { return Err("Cisco AnyConnect needs a username and password".into()) };
+        if !cfg!(target_os = "linux")
+            || !vpn_core::parse::valid_cisco_host(&p.address)
+            || !p.extra.is_empty()
+            || !matches!(p.security, Security::Tls { allow_insecure: false, .. })
+            || !matches!(p.transport, Transport::Tcp { .. })
+            || a.username.trim().is_empty()
+            || a.username != a.username.trim()
+            || a.username.len() > 512
+            || a.password.is_empty()
+            || a.password.len() > 512
+        {
+            return Err("Invalid Cisco gateway or credentials".into());
+        }
+    }
     let mut flat = p.clone();
     // The entry server rides along as JSON text, longer than other strings. It gets the same checks as a server.
     if let Some(via) = flat.extra.remove(vpn_core::chain::VIA) {
@@ -513,6 +529,27 @@ mod tests {
             "extra": {}
         }))
         .unwrap()
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn cisco_requires_a_safe_gateway_and_separate_sign_in() {
+        let mut p = vpn_core::parse::parse_link("cisco://vpn.example.org").unwrap();
+        assert!(validate_profile(&p).is_err());
+        let signed_in = |user: &str, password: &str| Protocol::Cisco { auth: Some(vpn_core::model::OvpnAuth { username: user.into(), password: password.into() }) };
+        for (u, pw) in [("", "test"), ("test", ""), ("user\nscript=x", "test"), ("user", "test\rnext")] {
+            p.protocol = signed_in(u, pw);
+            assert!(validate_profile(&p).is_err());
+        }
+        p.protocol = signed_in("test", "test");
+        assert!(validate_profile(&p).is_ok());
+        p.address = "user@vpn.example.org".into();
+        assert!(validate_profile(&p).is_err());
+        p.address = "vpn.example.org".into();
+        if let Security::Tls { allow_insecure, .. } = &mut p.security {
+            *allow_insecure = true;
+        }
+        assert!(validate_profile(&p).is_err());
     }
 
     #[test]

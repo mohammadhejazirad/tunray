@@ -98,7 +98,7 @@ pub(super) async fn start(plan: proto::StartPlan, uid: u32, desktop: u32, genera
     };
     timeout(Duration::from_secs(30), ready).await.context("OpenVPN didn't finish connecting in 30 seconds")??;
     tokio::spawn(async move { while let Ok(Some(_)) = logs.next_line().await {} });
-    let mut session = Session { child, uid, metrics: None, generation, status: Status::default() };
+    let mut session = Session { child, uid, logout: false, metrics: None, generation, status: Status::default() };
     let adapters = netenv::adapters()?;
     ensure!(adapters.iter().any(|a| a.name == DEV && a.up && !a.ipv4.is_empty()), "OpenVPN did not provide a tunnel IPv4 address");
     install_policy(uid, desktop, dns)?;

@@ -130,6 +130,14 @@ fn classify(e: &reqwest::Error) -> String {
 pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
     use crate::ovpn_hello::{Wrap, hello, is_server_reset, wrap_of};
     let config = match &p.protocol {
+        crate::model::Protocol::Cisco { .. } => {
+            // A latency test must never submit a password or start a tunnel.
+            let started = Instant::now();
+            return match tokio::time::timeout(timeout, tokio::net::TcpStream::connect((p.address.as_str(), p.port))).await {
+                Ok(Ok(_)) => Outcome::Reachable { ms: started.elapsed().as_millis() as u32 },
+                _ => Outcome::Failed { reason: "Cisco gateway did not answer".into() },
+            };
+        }
         crate::model::Protocol::OpenVpn { config, .. } => config,
         _ => return Outcome::Unsupported { reason: "Not an OpenVPN server".into() },
     };

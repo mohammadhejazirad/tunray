@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, useLayoutEffect } from 'react'
 import { toast } from 'sonner'
-import { CheckCircle2, CircleAlert, ClipboardPaste, Cloud, Database, FileUp, ImageUp, Loader2, QrCode, Smartphone, X } from 'lucide-react'
+import { CheckCircle2, CircleAlert, ClipboardPaste, Cloud, Database, FileUp, ImageUp, Loader2, QrCode, Smartphone, Shield, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { t } from './i18n'
 import { CONFIG_ACCEPT, describe, imageOf, importable, sourceFor } from './importing'
@@ -11,7 +11,7 @@ import type { DetectedApp, ImportSource, Request, ServerView } from './types'
 import { useDark } from './theme'
 import { WarpAdd } from './WarpDialog'
 
-export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone' | 'warp'
+export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone' | 'warp' | 'cisco'
 
 const FORMATS = ['vless://', 'vmess://', 'trojan://', 'ss://', 'hy2://', 'socks://', 'https://', 'base64', 'Clash', 'sing-box', 'Xray JSON', '.ovpn']
 
@@ -35,6 +35,7 @@ export function AddDialog({
   hasSubs,
   onConnect,
   initialSource,
+  linux,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
@@ -47,6 +48,7 @@ export function AddDialog({
   onConnect: (id: string) => void
   /** The tab to open on, when the dialog was opened for one way of adding. */
   initialSource?: Source
+  linux?: boolean
 }) {
   const dark = useDark()
   const [source, setSource] = useState<Source>('paste')
@@ -82,6 +84,7 @@ export function AddDialog({
     setBusy(false)
     if (ok) {
       setText('')
+      setGateways('')
       onOpenChange(false)
     } else if (document.activeElement === document.body || !document.activeElement?.closest('[role=dialog] :enabled')) {
       // The button that was pressed was disabled meanwhile, which drops the focus.
@@ -117,6 +120,13 @@ export function AddDialog({
     requestAnimationFrame(() => textRef.current?.focus())
   }
   const sources = SOURCES()
+  if (linux) sources.splice(1, 0, ['cisco', Shield, 'Cisco AnyConnect', t('VPN gateway addresses')])
+  const [gateways, setGateways] = useState('')
+  const addresses = gateways.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).map((s) => s.replace(/^(https|cisco|anyconnect):\/\//i, '').replace(/\/$/, ''))
+  const validGateways = addresses.length > 0 && addresses.every((s) => /^(?:[a-z0-9][a-z0-9.-]*|\[[0-9a-f:]+\])(?::[0-9]{1,5})?$/i.test(s))
+  const addCisco = () => {
+    if (validGateways) void submit({ from: 'text', text: addresses.map((s) => 'cisco://' + s).join('\n') })
+  }
   const appCount = apps?.length ?? 0
 
   const onRailKey = (e: KeyboardEvent, i: number) => {
@@ -183,6 +193,7 @@ export function AddDialog({
           void fromFiles([...configs, ...images, ...siblings])
         }}
         onPaste={(e) => {
+          if (source === 'cisco') return
           // Ctrl V works on every source. An image is read as a QR code, text lands in the paste box.
           const pasted = e.clipboardData.getData('text')
           const img = pasted.trim() ? null : imageOf(e.clipboardData.items)
@@ -233,6 +244,33 @@ export function AddDialog({
           </div>
 
           <div className="add-panel" role="tabpanel" id={`add-panel-${source}`} aria-labelledby={`add-tab-${source}`}>
+            {source === 'cisco' && (
+              <>
+                <b>Cisco AnyConnect</b>
+                <span className="add-file-note">{t('Enter one gateway per line. Add your username and password when connecting in VPN mode.')}</span>
+                <div className="add-editor filled">
+                  <textarea
+                    autoFocus
+                    dir="ltr"
+                    aria-label={t('VPN gateway addresses')}
+                    placeholder={'vpn.example.org\nvpn.example.org:8443'}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={gateways}
+                    onChange={(e) => setGateways(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addCisco() }}
+                  />
+                </div>
+                <div className="add-foot">
+                  <span className="add-seen" aria-live="polite">
+                    {addresses.length > 0 && !validGateways ? t('Use a hostname or IP address with an optional port.') : t('Full tunnel only. Xray rules do not apply.')}
+                  </span>
+                  <button className="btn primary" disabled={!validGateways || busy} onClick={addCisco}>
+                    {addresses.length === 1 ? t('Add 1 server') : t('Add servers')}
+                  </button>
+                </div>
+              </>
+            )}
             {source === 'paste' && (
               <>
                 <div className={`add-editor${text ? ' filled' : ''}`}>

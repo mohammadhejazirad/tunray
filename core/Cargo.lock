@@ -1742,6 +1742,7 @@ name = "vpn-svc"
 version = "0.2.13"
 dependencies = [
  "anyhow",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",

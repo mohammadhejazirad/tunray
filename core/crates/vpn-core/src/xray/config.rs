@@ -154,6 +154,7 @@ fn stream(p: &Profile) -> Value {
 
 pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
     let o = match &p.protocol {
+        Protocol::Cisco { .. } => return Err(ConfigError::Unsupported("Cisco AnyConnect")),
         Protocol::OpenVpn { .. } => return Err(ConfigError::OpenVpnNeedsVpnMode),
         Protocol::Vless { id, flow, encryption } => json!({
             "protocol": "vless",
@@ -377,7 +378,7 @@ fn with_via(cfg: &mut Value, p: &Profile, tag: &str, shaping: &Shaping, iface: O
 /// Whether a running core can take this server over from another one. Hysteria2 and MASQUE need host routes in VPN
 /// mode, WireGuard brings its own network stack, OpenVPN isn't Xray, and a server behind an entry needs two outbounds.
 pub fn swappable(p: &Profile) -> bool {
-    !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::Masque { .. } | Protocol::OpenVpn { .. }) && crate::chain::entry_of(p).is_none()
+    !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::Masque { .. } | Protocol::Cisco { .. } | Protocol::OpenVpn { .. }) && crate::chain::entry_of(p).is_none()
 }
 
 /// The server dialled by address instead of by name, with the name kept wherever the server sees it. For when a

@@ -7,6 +7,10 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Added
+
+- Cisco AnyConnect on Linux with multiple gateway imports, username and password sign-in, and full-tunnel VPN Mode through OpenConnect.
+
 ## [0.2.13] - 2026-12-27
 
 ### Added

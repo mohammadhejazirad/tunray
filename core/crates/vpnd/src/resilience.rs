@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use vpn_core::model::{Profile, Protocol, Security};
+use vpn_core::model::{Profile, Security};
 use vpn_core::netenv::Adapter;
 use vpn_core::xray::stats::Counters;
 
@@ -32,7 +32,7 @@ pub fn same_backend(a: &Profile, b: &Profile) -> bool {
         Security::Reality { public_key, .. } => public_key.clone(),
         Security::None => p.address.clone(),
     };
-    a.id != b.id && a.protocol == b.protocol && !matches!(a.protocol, Protocol::OpenVpn { .. }) && key(a) == key(b)
+    a.id != b.id && a.protocol == b.protocol && !a.protocol.vpn_only() && key(a) == key(b)
 }
 
 /// How good a stand-in is, lower first: the live server's siblings in its group, the rest of its group, siblings in
@@ -68,7 +68,7 @@ pub fn settle_wait(rank: u8, itself: bool, pending: &[u8]) -> Duration {
 pub fn failover_candidates(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, max: usize) -> Vec<Profile> {
     let mut list: Vec<(bool, u8, u8, u32, &Profile)> = all
         .iter()
-        .filter(|p| p.id != current.id && !matches!(p.protocol, Protocol::OpenVpn { .. }))
+        .filter(|p| p.id != current.id && !p.protocol.vpn_only())
         .filter_map(|p| {
             let (state, ms) = match last.get(&p.id) {
                 Some(Some(ms)) => (0, *ms),

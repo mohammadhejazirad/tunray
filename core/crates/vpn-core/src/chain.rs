@@ -4,13 +4,13 @@
 //! to the entry server only, and the entry carries the connection on to the server. The entry rides along in the
 //! server's `extra` under `VIA`, filled in by the engine just before a config is built and never saved.
 
-use crate::model::{Profile, Protocol};
+use crate::model::Profile;
 
 pub const VIA: &str = "via";
 
 /// Whether `entry` can carry other servers' connections. OpenVPN isn't Xray, and a server can't be its own entry.
 pub fn can_carry(entry: &Profile, p: &Profile) -> bool {
-    entry.id != p.id && !matches!(entry.protocol, Protocol::OpenVpn { .. }) && !matches!(p.protocol, Protocol::OpenVpn { .. })
+    entry.id != p.id && !entry.protocol.vpn_only() && !p.protocol.vpn_only()
 }
 
 /// `p` with `entry` in front of it. An entry never has an entry of its own.

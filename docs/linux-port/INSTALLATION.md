@@ -32,4 +32,14 @@ The first tunnel connection in a desktop session opens the system polkit dialog.
 
 Import an OpenVPN TUN profile with embedded certificates or select the companion files alongside it. Enter the provider credentials when prompted and select VPN Mode. OpenVPN uses full-tunnel routing with the VPN DNS in Settings. Rules are specific to Xray.
 
+### Cisco AnyConnect on Linux
+
+Install the matching DEB or RPM with its OpenConnect dependency. To replace a previous local build with the same version on Ubuntu, use `sudo apt install --reinstall ./TunRay_0.2.13_amd64.deb` from the directory containing the new package.
+
+In **Add servers → Cisco AnyConnect**, enter one gateway per line, for example `vpn.example.org` or `vpn.example.org:8443`. Port 443 is the default. You can also paste `cisco://vpn.example.org#Office` into the regular paste box. Keep credentials out of links. Enter the provider username and password when prompted for that gateway. Use the server menu to change them later.
+
+Choose **VPN Mode** and connect. The connection uses the configured VPN DNS and routes the whole system through the gateway. Xray rules do not apply. A successful latency check only means the TCP port answered. Check that the services you need work after connecting.
+
+### Updater
+
 For an installed DEB or RPM choose Settings → About → Check now. This checks the latest public release of mohammadhejazirad/tunray only on demand. Disconnect before installing, approve the package manager prompt, then quit and reopen TunRay. The updater verifies the GitHub asset size and SHA-256 digest. It does not independently authenticate the publisher. Portable builds link to the download page.

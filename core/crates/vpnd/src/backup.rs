@@ -57,7 +57,7 @@ pub fn build(profiles: &[Profile], subs: &[Subscription], settings: &Settings, c
 }
 
 fn strip_sign_in(mut p: Profile) -> Profile {
-    if let Protocol::OpenVpn { auth, .. } = &mut p.protocol {
+    if let Some(auth) = p.protocol.sign_in_mut() {
         *auth = None;
     }
     p
@@ -257,6 +257,14 @@ pub fn restore(cur: &State, b: Parsed, mode: RestoreMode, take_settings: bool, m
         if let Some(g) = groups.get(&p.group) {
             p.group = g.clone();
         }
+        if let Protocol::Cisco { auth } = &mut p.protocol {
+            if !cfg!(target_os = "linux") || !vpn_core::parse::valid_cisco_host(&p.address) || p.port == 0 {
+                report.skipped += 1;
+                continue;
+            }
+            *auth = None;
+            p.id = p.compute_id();
+        }
         if let Protocol::OpenVpn { config, auth, needs_auth } = &mut p.protocol {
             // Checked again like a fresh import, since a backup file can be edited by hand.
             let Ok(fresh) = vpn_core::parse::ovpn::parse_ovpn(config, None) else {
@@ -277,7 +285,7 @@ pub fn restore(cur: &State, b: Parsed, mode: RestoreMode, take_settings: bool, m
             report.duplicates += 1;
             continue;
         }
-        if matches!(p.protocol, Protocol::OpenVpn { needs_auth: true, .. }) {
+        if matches!(p.protocol, Protocol::OpenVpn { needs_auth: true, .. } | Protocol::Cisco { .. }) {
             report.need_sign_in += 1;
         }
         profiles.push(p);
@@ -372,6 +380,22 @@ mod tests {
         assert_eq!(out.settings.last_server, None, "the last server belongs to this PC");
         assert_eq!((report.servers_added, report.subs_added, report.rules_added, report.duplicates, report.skipped, report.need_sign_in), (3, 1, 2, 0, 0, 1));
         assert!(report.settings);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn cisco_credentials_do_not_cross_the_backup_boundary() {
+        let mut cur = empty();
+        let mut p = server("cisco://gateway.example.org", "Work");
+        *p.protocol.sign_in_mut().unwrap() = Some(vpn_core::model::OvpnAuth { username: "testuser".into(), password: "testsecret".into() });
+        cur.profiles.push(p);
+        let text = String::from_utf8(file(&cur)).unwrap();
+        assert!(!text.contains("testuser") && !text.contains("testsecret"));
+        let mut value: Value = serde_json::from_str(&text).unwrap();
+        value["profiles"][0]["protocol"]["auth"] = serde_json::json!({"username":"fake","password":"injected"});
+        let (out, report) = restore(&empty(), read(&serde_json::to_vec(&value).unwrap()).unwrap(), RestoreMode::Replace, false, ids()).unwrap();
+        assert_eq!(report.need_sign_in, 1);
+        assert!(matches!(out.profiles[0].protocol, Protocol::Cisco { auth: None }));
     }
 
     #[test]

@@ -47,7 +47,7 @@ impl ServerCertVerifier for Recorder {
 /// over QUIC, which this can't read.
 pub fn can_pin(p: &Profile) -> bool {
     let tcp = matches!(p.transport, Transport::Tcp { .. } | Transport::Ws { .. } | Transport::Grpc { .. } | Transport::HttpUpgrade { .. } | Transport::Xhttp { .. });
-    tcp && !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::OpenVpn { .. })
+    tcp && !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::Cisco { .. } | Protocol::OpenVpn { .. })
         && matches!(p.security, Security::Tls { allow_insecure: true, .. })
         && !p.extra.get("pcs").is_some_and(|v| !v.trim().is_empty())
 }

@@ -9,7 +9,7 @@ type Call = <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
 
 /** OpenVPN servers are their config file, an http:// address is a subscription, and a WARP server's keys are this
  * PC's own, so none of them has a share link. */
-export const canShare = (s: { protocol: string }) => s.protocol !== 'OpenVPN' && s.protocol !== 'HTTP' && s.protocol !== 'WARP MASQUE'
+export const canShare = (s: { protocol: string }) => s.protocol !== 'OpenVPN' && s.protocol !== 'Cisco AnyConnect' && s.protocol !== 'HTTP' && s.protocol !== 'WARP MASQUE'
 
 /** Copies the share links of these servers, one per line, and says what was left out. */
 export async function copyLinks(call: Call, ids: string[]) {
