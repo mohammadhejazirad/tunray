@@ -78,6 +78,19 @@ fn start_waiting(bin: &std::path::Path) -> Result<Child> {
     let mut cmd = Command::new(bin);
     cmd.args(["run", "-config", "stdin:"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     hide_window(&mut cmd);
+    #[cfg(target_os = "linux")]
+    {
+        let parent = std::process::id();
+        // SAFETY: only async-signal-safe syscalls between fork and exec.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 || libc::getppid() as u32 != parent {
+                    return Err(std::io::ErrorKind::Interrupted.into());
+                }
+                Ok(())
+            });
+        }
+    }
     let child = cmd.spawn().with_context(|| format!("starting {}", bin.display()))?;
     #[cfg(windows)]
     if !job::adopt(&child) {
@@ -100,6 +113,10 @@ fn take_spare(bin: &std::path::Path) -> Option<Child> {
 
 /// Tops the spares back up in the background.
 pub fn prewarm(bin: &std::path::Path) {
+    // PR_SET_PDEATHSIG follows the spawning thread. Blocking pool threads retire while idle.
+    if cfg!(target_os = "linux") {
+        return;
+    }
     let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
     let bin = bin.to_path_buf();
     handle.clone().spawn_blocking(move || {
@@ -140,7 +157,7 @@ pub async fn wait_port(port: u16, timeout: Duration) -> Result<()> {
 /// its ports is taken, and the supervisor then sees the exit.
 pub async fn wait_port_or_exit(child: &mut Child, port: u16, timeout: Duration) -> Result<()> {
     let pid = child.id();
-    port_open(port, timeout, pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), || false, || listening_pids(port)).await
+    port_open(port, timeout, pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), || false, || listener_owners(port, pid)).await
 }
 
 /// Xray 26.11.9 starts its inbounds one at a time in random order (Go map order). When the TUN goes first, no later
@@ -176,9 +193,26 @@ fn listening_pids(port: u16) -> Option<Vec<u32>> {
     None
 }
 
-#[cfg(not(windows))]
-fn listening_pids(_port: u16) -> Option<Vec<u32>> {
-    None
+fn listener_owners(port: u16, _pid: Option<u32>) -> Option<Vec<u32>> {
+    #[cfg(windows)]
+    return listening_pids(port);
+    #[cfg(target_os = "linux")]
+    {
+        let pid = _pid?;
+        let links = std::fs::read_dir(format!("/proc/{pid}/fd")).ok()?.flatten().filter_map(|f| f.path().read_link().ok()).collect::<Vec<_>>();
+        let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
+        for line in table.lines().skip(1) {
+            let cols = line.split_whitespace().collect::<Vec<_>>();
+            if cols.len() > 9
+                && cols[3] == "0A"
+                && (cols[1] == format!("0100007F:{port:04X}") || cols[1] == format!("00000000:{port:04X}"))
+                && links.contains(&PathBuf::from(format!("socket:[{}]", cols[9])))
+            {
+                return Some(vec![pid]);
+            }
+        }
+        None
+    }
 }
 
 /// Who answers on a port that accepted a connection.
@@ -224,8 +258,7 @@ async fn port_open(
                 if !open {
                     continue;
                 }
-                // Only Windows can list a port's listeners. TunRay ships for Windows alone.
-                let Some(pid) = xray_pid.filter(|_| cfg!(windows)) else { return Ok(()) };
+                let Some(pid) = xray_pid else { return Ok(()) };
                 if last_owner.as_ref().is_some_and(|(at, _)| at.elapsed() < OWNER_RECHECK) {
                     continue;
                 }
@@ -385,7 +418,7 @@ async fn ready_or_kill(child: &mut Child, port: u16, log: &SharedStartLog, reade
             log.tun_retry || log.creating_adapter
         };
         let pid = child.id();
-        port_open(port, Duration::from_secs(8), pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), setting_up_tun, || listening_pids(port)).await
+        port_open(port, Duration::from_secs(8), pid, || child.try_wait().ok().flatten().map(|s| s.to_string()), setting_up_tun, || listener_owners(port, pid)).await
     };
     let Err(e) = checked else { return Ok(()) };
     let _ = child.kill().await;
@@ -789,16 +822,15 @@ mod port_tests {
         }
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_listener_is_found_with_its_process() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
-        assert_eq!(listening_pids(port), Some(vec![std::process::id()]));
+        assert_eq!(listener_owners(port, Some(std::process::id())), Some(vec![std::process::id()]));
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod owner_tests {
     use super::*;
 

@@ -1703,6 +1703,7 @@ dependencies = [
  "futures",
  "hex",
  "hmac",
+ "libc",
  "percent-encoding",
  "rand 0.9.5",
  "reqwest",
@@ -1729,8 +1730,10 @@ dependencies = [
 name = "vpn-ipc"
 version = "0.2.11"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
+ "tokio",
  "windows-sys 0.60.2",
 ]
 

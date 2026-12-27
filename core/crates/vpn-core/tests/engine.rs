@@ -152,6 +152,9 @@ async fn register_8_core_crash_is_restarted() {
     let sup = Supervisor::start(bin.clone(), cfg, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await.unwrap();
     let first = *sup.pid.borrow();
     assert!(first > 0);
+    #[cfg(target_os = "linux")]
+    assert_eq!(unsafe { libc::kill(first as i32, libc::SIGKILL) }, 0);
+    #[cfg(windows)]
     let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &first.to_string()]).output();
     let mut pid = sup.pid.clone();
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -175,14 +178,14 @@ async fn register_7_bad_core_update_rolls_back() {
     let Some(_) = xray() else { return };
     let tmp = std::env::temp_dir().join(format!("vpn-core-test-{}", std::process::id()));
     std::fs::create_dir_all(tmp.join("26.11.9")).unwrap();
-    std::fs::copy(cores_dir().join("26.11.9").join("xray.exe"), tmp.join("26.11.9").join("xray.exe")).unwrap();
+    std::fs::copy(cores_dir().join("26.11.9").join(if cfg!(windows) { "xray.exe" } else { "xray" }), tmp.join("26.11.9").join(if cfg!(windows) { "xray.exe" } else { "xray" })).unwrap();
     let store = CoreStore::new(&tmp);
-    let broken = PathBuf::from(r"C:\Windows\System32\where.exe");
+    let broken = if cfg!(target_os = "linux") { PathBuf::from("/usr/bin/false") } else { PathBuf::from(r"C:\Windows\System32\where.exe") };
     store.stage("99.0.0", &broken, &sha256_file(&broken).unwrap()).unwrap();
     let r = store.activate("99.0.0", |bin| async move { vpn_core::xray::core::version_of(&bin).await.map(|_| ()) }).await;
     assert!(r.is_err(), "a broken core was activated");
     assert_eq!(store.state().unwrap().active, "26.11.9");
-    std::fs::write(tmp.join("26.11.9").join("xray.exe"), b"tampered").unwrap();
+    std::fs::write(tmp.join("26.11.9").join(if cfg!(windows) { "xray.exe" } else { "xray" }), b"tampered").unwrap();
     assert!(store.active_binary().is_err(), "a tampered core passed verification");
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -776,5 +779,18 @@ async fn the_control_port_is_no_proxy_and_needs_its_password() {
     let http = reqwest::Client::builder().proxy(reqwest::Proxy::all(session.socks_url()).unwrap()).timeout(Duration::from_secs(2)).build().unwrap();
     assert!(http.get("http://192.0.2.54:1/").send().await.is_err());
     session.set_routing(&Default::default()).await.unwrap();
+    session.stop().await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn linux_authenticated_app_ports_reach_a_local_fixture() {
+    let (_, bin) = CoreStore::new(cores_dir()).active_binary().expect("run scripts/fetch-cores.sh first");
+    let (_server, profile) = local_vless_server(&bin).await;
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let session = connect::open(&bin, &profile, &probe, None).await.unwrap();
+    for url in [session.socks_url(), session.http_url()] {
+        connect::verify_through(&url, &probe, Duration::from_secs(5)).await.unwrap();
+    }
     session.stop().await;
 }

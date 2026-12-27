@@ -7,6 +7,10 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+#[cfg(target_os = "linux")]
+pub const PINNED: &[(&str, &str)] = &[("26.11.9", "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d")];
+
+#[cfg(not(target_os = "linux"))]
 pub const PINNED: &[(&str, &str)] = &[("26.11.9", "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185")];
 
 /// Wintun 0.14.1, signed by WireGuard LLC. Xray loads it from its own folder for VPN mode.

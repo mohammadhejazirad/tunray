@@ -13,6 +13,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[cfg(windows)]
 use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::{Mutex, mpsc, oneshot};
 
@@ -102,6 +103,7 @@ struct Engine {
     connected: AtomicBool,
 }
 
+#[cfg(windows)]
 fn vpnd_path() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("VPND_PATH") {
         return Some(PathBuf::from(p));
@@ -115,6 +117,7 @@ fn vpnd_path() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.exists())
 }
 
+#[cfg(windows)]
 fn spawn_vpnd() -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -124,13 +127,16 @@ fn spawn_vpnd() -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
 async fn open_pipe(spawn: bool) -> Result<tokio::net::windows::named_pipe::NamedPipeClient, String> {
     let name = vpn_ipc::pipe_name();
     let mut spawned = !spawn;
     for _ in 0..240 {
         match ClientOptions::new().open(&name) {
             // Another account could create this pipe name first. Only trust an engine running as this user.
-            Ok(c) if !vpn_ipc::win::pipe_server_is_same_user(&c) => return Err("Another account on this PC is holding TunRay's engine connection".into()),
+            Ok(c) if !vpn_ipc::win::pipe_server_is_same_user(&c) => {
+                return Err("Another account on this PC is holding TunRay's engine connection".into());
+            }
             Ok(c) => return Ok(c),
             Err(e) if e.raw_os_error() == Some(231) => {}
             Err(_) if !spawned => {
@@ -142,6 +148,76 @@ async fn open_pipe(spawn: bool) -> Result<tokio::net::windows::named_pipe::Named
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     Err("The engine didn't start in time".into())
+}
+
+#[cfg(target_os = "linux")]
+async fn open_pipe(spawn: bool) -> Result<tokio::net::UnixStream, String> {
+    for attempt in 0..240 {
+        match vpn_ipc::linux::connect().await {
+            Ok(stream) => return Ok(stream),
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound) => {
+                if spawn && attempt == 0 {
+                    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+                    let mut cmd = tokio::process::Command::new(exe.with_file_name("tunrayd"));
+                    let resources = exe.parent().unwrap().join("../lib/TunRay/cores");
+                    if resources.is_dir() {
+                        cmd.env("VPN_CORES", resources);
+                    }
+                    let mut child = cmd.spawn().map_err(|e| format!("Cannot launch tunrayd: {e}"))?;
+                    tokio::spawn(async move {
+                        let _ = child.wait().await;
+                    });
+                }
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    Err("Engine startup timed out".into())
+}
+
+#[cfg(target_os = "linux")]
+fn set_background(_: &WebviewWindow, _: bool) {
+    // WebKitGTK manages throttling when the window is hidden.
+}
+
+#[cfg(target_os = "linux")]
+fn autostart_path() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("Missing HOME")).join(".config"))
+        .join("autostart/tunray.desktop")
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn get_autostart() -> bool {
+    autostart_path().is_file()
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn set_autostart(enabled: bool) -> Result<(), String> {
+    let save = || -> std::io::Result<()> {
+        use std::io::Write;
+        let path = autostart_path();
+        if !enabled {
+            return match std::fs::remove_file(path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                r => r,
+            };
+        }
+        let exe = std::env::var_os("APPIMAGE").map(PathBuf::from).unwrap_or(std::env::current_exe()?);
+        let value = exe.to_str().filter(|s| exe.is_absolute() && !s.contains(['\n', '\r', '"', '%', '\\', '$', '`'])).ok_or_else(|| std::io::Error::other("Unsupported desktop entry path"))?;
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+        let mut f = std::fs::File::create_new(&tmp)?;
+        writeln!(f, "[Desktop Entry]\nType=Application\nName=TunRay\nExec=\"{value}\" --tray\nTerminal=false")?;
+        f.sync_all()?;
+        std::fs::rename(tmp, path)
+    };
+    save().map_err(|e| e.to_string())
 }
 
 async fn run(app: AppHandle) {
@@ -174,7 +250,9 @@ async fn run(app: AppHandle) {
         let pending = engine.pending.clone();
         let mut lines = BufReader::new(read).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
+            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
             if let Some(id) = msg.get("id").and_then(Value::as_u64) {
                 if let Some(w) = pending.lock().await.remove(&id) {
                     let _ = w.send(msg);
@@ -227,7 +305,7 @@ fn open_link(url: String) -> Result<(), String> {
     if !ok {
         return Err("Not a web link".into());
     }
-    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    std::process::Command::new(if cfg!(windows){"explorer"}else{"/usr/bin/xdg-open"}).arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// The page's theme, kept so a window built again after the tray unload opens in it.
@@ -277,19 +355,24 @@ fn reveal_report(path: String) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        Err("Only on Windows".into())
+        std::process::Command::new("/usr/bin/xdg-open").arg(p.canonicalize().map_err(|e|e.to_string())?.parent().ok_or("Missing directory")?).spawn().map(|_|()).map_err(|e|e.to_string())
     }
 }
 
+#[cfg(windows)]
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg(windows)]
 const RUN_NAME: &str = "TunRay";
+#[cfg(windows)]
 const OLD_RUN_NAME: &str = "vpn-app";
 
+#[cfg(windows)]
 #[tauri::command]
 fn get_autostart() -> bool {
     winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(RUN_KEY).and_then(|k| k.get_value::<String, _>(RUN_NAME)).is_ok()
 }
 
+#[cfg(windows)]
 #[tauri::command]
 fn set_autostart(enabled: bool) -> Result<(), String> {
     let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(RUN_KEY).map_err(|e| e.to_string())?;
@@ -336,13 +419,16 @@ async fn call(engine: &Engine, req: Value, wait: Duration) -> Result<Value, Stri
 }
 
 /// Asks WebView2 to free memory and suspend the page while the window is hidden in the tray.
+#[cfg(windows)]
 fn set_background(w: &WebviewWindow, background: bool) {
     let _ = w.with_webview(move |wv| unsafe {
         use webview2_com::Microsoft::Web::WebView2::Win32::*;
         use windows::core::Interface;
         let controller = wv.controller();
         let _ = controller.SetIsVisible(!background);
-        let Ok(core) = controller.CoreWebView2() else { return };
+        let Ok(core) = controller.CoreWebView2() else {
+            return;
+        };
         if let Ok(c) = core.cast::<ICoreWebView2_19>() {
             let level = if background { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
             let _ = c.SetMemoryUsageTargetLevel(level);
@@ -356,8 +442,12 @@ fn set_background(w: &WebviewWindow, background: bool) {
 /// 1280 x 800 centred above the taskbar where that fits, smaller on small or scaled screens.
 fn fit_to_screen(w: &WebviewWindow) {
     use tauri::{PhysicalPosition, PhysicalSize};
-    let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else { return };
-    let (Ok(inner), Ok(outer)) = (w.inner_size(), w.outer_size()) else { return };
+    let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) else {
+        return;
+    };
+    let (Ok(inner), Ok(outer)) = (w.inner_size(), w.outer_size()) else {
+        return;
+    };
     let area = *m.work_area();
     let s = m.scale_factor();
     let px = |v: f64| (v * s).round() as u32;
@@ -376,7 +466,9 @@ fn fit_to_screen(w: &WebviewWindow) {
 /// Puts the window where it was last time, or fits it to the screen when that place is gone.
 fn place(w: &WebviewWindow) {
     use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
-    let Some(saved) = window_state::get().window else { return fit_to_screen(w) };
+    let Some(saved) = window_state::get().window else {
+        return fit_to_screen(w);
+    };
     let areas: Vec<window_state::Area> = w
         .available_monitors()
         .unwrap_or_default()
@@ -386,7 +478,9 @@ fn place(w: &WebviewWindow) {
             window_state::Area { rect: window_state::Rect { x: a.position.x, y: a.position.y, width: a.size.width, height: a.size.height }, scale: m.scale_factor() }
         })
         .collect();
-    let (Some((r, scale)), Ok(inner), Ok(outer)) = (window_state::restore(&saved, &areas, (960.0, 600.0)), w.inner_size(), w.outer_size()) else { return fit_to_screen(w) };
+    let (Some((r, scale)), Ok(inner), Ok(outer)) = (window_state::restore(&saved, &areas, (960.0, 600.0)), w.inner_size(), w.outer_size()) else {
+        return fit_to_screen(w);
+    };
     let (frame_w, frame_h) = (outer.width.saturating_sub(inner.width), outer.height.saturating_sub(inner.height));
     let (inner_w, inner_h) = (r.width.saturating_sub(frame_w).max(1), r.height.saturating_sub(frame_h).max(1));
     let _ = w.set_min_size(Some(LogicalSize::new(960f64.min(inner_w as f64 / scale), 600f64.min(inner_h as f64 / scale))));
@@ -408,7 +502,9 @@ fn capture(w: &WebviewWindow) {
     }
     // A maximize still waiting for the first show counts, or a --tray start would forget it.
     let maximized = w.is_maximized().unwrap_or(false) || MAXIMIZE_ON_SHOW.load(Ordering::Relaxed);
-    let (Ok(pos), Ok(size), Ok(scale)) = (w.outer_position(), w.outer_size(), w.scale_factor()) else { return };
+    let (Ok(pos), Ok(size), Ok(scale)) = (w.outer_position(), w.outer_size(), w.scale_factor()) else {
+        return;
+    };
     let rect = window_state::Rect { x: pos.x, y: pos.y, width: size.width, height: size.height };
     window_state::update(|s| match (&mut s.window, maximized) {
         (Some(saved), true) => saved.maximized = true,
@@ -470,6 +566,8 @@ async fn quit(app: AppHandle) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    assert_ne!(vpn_ipc::linux::uid(), 0, "Run TunRay as a desktop user");
     START.get_or_init(std::time::Instant::now);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))

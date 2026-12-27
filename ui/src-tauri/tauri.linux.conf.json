@@ -1,0 +1,57 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "TunRay",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 600,
+        "backgroundColor": "#141416",
+        "visible": false,
+        "dragDropEnabled": false
+      }
+    ]
+  },
+  "bundle": {
+    "targets": [
+      "deb",
+      "appimage"
+    ],
+    "externalBin": [
+      "binaries/tunrayd"
+    ],
+    "resources": {
+      "../../core/cores/26.11.9/xray": "cores/26.11.9/xray",
+      "../../LICENSE": "LICENSE",
+      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+    },
+    "createUpdaterArtifacts": false,
+    "linux": {
+      "deb": {
+        "depends": [
+          "libxdo3",
+          "iproute2",
+          "gir1.2-secret-1",
+          "python3-gi",
+          "gsettings-desktop-schemas",
+          "xdg-utils",
+          "polkitd",
+          "systemd"
+        ],
+        "files": {
+          "/usr/share/polkit-1/rules.d/50-tunray.rules": "linux/50-tunray.rules",
+          "/usr/lib/TunRay/tunray-svc": "binaries/tunray-svc-x86_64-unknown-linux-gnu",
+          "/usr/lib/systemd/system/tunray-vpn@.service": "linux/tunray-vpn@.service",
+          "/usr/lib/systemd/system/tunray-vpn@.socket": "linux/tunray-vpn@.socket"
+        },
+        "preRemoveScript": "linux/prerm",
+        "postInstallScript": "linux/postinst"
+      }
+    },
+    "category": "Utility",
+    "shortDescription": "TunRay desktop proxy and VPN client",
+    "longDescription": "Native Linux build with App Ports, GNOME proxy and optional systemd TUN service."
+  }
+}

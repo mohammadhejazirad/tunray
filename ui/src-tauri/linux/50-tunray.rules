@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright 2026 Mahan Imanian. See LICENSE.
+polkit.addRule(function(action, subject) {
+    if (subject.user === "tunray-network" &&
+        (action.id === "org.freedesktop.resolve1.set-dns-servers" ||
+         action.id === "org.freedesktop.resolve1.set-domains")) {
+        return polkit.Result.YES;
+    }
+});

@@ -5,7 +5,7 @@
 
 pub mod proto;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod client;
 #[cfg(windows)]
 pub mod scm;

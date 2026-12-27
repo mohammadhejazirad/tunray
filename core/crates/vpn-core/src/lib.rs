@@ -21,6 +21,8 @@ pub mod stun;
 pub mod sysproxy;
 pub mod tester;
 pub mod v2rayn;
+#[cfg(target_os = "linux")]
+pub mod vault;
 pub mod warp;
 pub mod warp_scan;
 pub mod xray;

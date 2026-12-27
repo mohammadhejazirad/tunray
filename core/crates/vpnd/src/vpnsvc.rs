@@ -6,7 +6,7 @@
 use anyhow::{Result, anyhow};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
-use vpn_svc::proto::{Event, Request, ServerMessage};
+use vpn_svc::proto::{Event, Request};
 
 type Ask = (Request, oneshot::Sender<Result<Value>>);
 
@@ -23,6 +23,7 @@ pub struct SvcLink {
 
 impl SvcLink {
     pub async fn connect(on_event: impl Fn(LinkEvent) + Send + 'static) -> Result<Self> {
+        use vpn_svc::proto::ServerMessage;
         let mut client = vpn_svc::client::Client::connect(true).await?;
         let (tx, mut rx) = mpsc::unbounded_channel::<Ask>();
         tokio::spawn(async move {
@@ -67,6 +68,12 @@ impl SvcLink {
     pub async fn call(&self, req: Request) -> Result<Value> {
         let (tx, rx) = oneshot::channel();
         self.tx.send((req, tx)).map_err(|_| anyhow!("The VPN-mode service closed the connection"))?;
-        rx.await.map_err(|_| anyhow!("The VPN-mode service closed the connection"))?
+        #[cfg(target_os = "linux")]
+        let rx = tokio::time::timeout(std::time::Duration::from_secs(50), rx);
+        #[cfg(target_os = "linux")]
+        let rx = rx.await.map_err(|_| anyhow!("Linux VPN service timed out"))?;
+        #[cfg(windows)]
+        let rx = rx.await;
+        rx.map_err(|_| anyhow!("The VPN-mode service closed the connection"))?
     }
 }

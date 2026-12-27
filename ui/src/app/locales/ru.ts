@@ -2,6 +2,14 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 const dict: Record<string, string> = {
+  "Only apps configured to use the local proxy ports.": "Только приложения, настроенные на локальные порты прокси.",
+  "Applies to apps using GNOME proxy settings. GNOME exceptions are preserved.": "Для приложений с настройками прокси GNOME. Исключения GNOME сохраняются.",
+  "System proxy requires GNOME.": "Для системного прокси требуется GNOME.",
+  "Enable the TunRay VPN socket for this account, then restart TunRay.": "Включите сокет VPN TunRay для этой учётной записи и перезапустите TunRay.",
+  "Routes system traffic through a Linux TUN interface. Choose Global or Rules in Routing.": "Направляет трафик системы через интерфейс TUN Linux. В настройках маршрутизации выберите глобальный режим или правила.",
+  "The Linux kill switch is unavailable. Traffic can go direct if the tunnel stops.": "Аварийная блокировка в Linux недоступна. При остановке туннеля трафик может идти напрямую.",
+  "Start at login": "Запуск при входе",
+  "Install Linux updates manually from a trusted package.": "Устанавливайте обновления Linux вручную из доверенного пакета.",
   "Test the selected servers": "Проверить выбранные серверы",
   "Select every server shown": "Выбрать все показанные серверы",
   "via VPN": "через VPN",

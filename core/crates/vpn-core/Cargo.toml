@@ -41,3 +41,6 @@ rusqlite.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
 winreg.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

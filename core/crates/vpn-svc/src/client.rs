@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+#[cfg(windows)]
 use std::os::windows::io::RawHandle;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use tokio::io::{AsyncWriteExt, BufReader, ReadHalf, WriteHalf};
+#[cfg(windows)]
 use tokio::net::windows::named_pipe::NamedPipeClient;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::{ERROR_PIPE_BUSY, GetLastError, INVALID_HANDLE_VALUE};
+#[cfg(windows)]
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_OVERLAPPED, FILE_READ_ATTRIBUTES, FILE_READ_DATA, FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, OPEN_EXISTING, READ_CONTROL, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
     SYNCHRONIZE,
 };
 
 use crate::proto::{ClientMessage, Event, MAX_LINE, Request, ServerMessage, read_line_capped};
+
+#[cfg(target_os = "linux")]
+use tokio::net::UnixStream as NamedPipeClient;
 
 pub struct Client {
     reader: BufReader<ReadHalf<NamedPipeClient>>,
@@ -31,6 +38,7 @@ pub struct Reply {
 
 /// Asks only for the rights the pipe grants users; GENERIC_WRITE would add FILE_CREATE_PIPE_INSTANCE and be refused.
 /// Returned as an integer so no raw pointer is held across an await (keeps the future Send).
+#[cfg(windows)]
 fn open_raw(name: &str) -> std::io::Result<usize> {
     let w = crate::secure::wide(name);
     let access = FILE_READ_DATA | FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE;
@@ -43,6 +51,7 @@ fn open_raw(name: &str) -> std::io::Result<usize> {
 
 impl Client {
     /// With `require_admin_owner` the pipe must belong to SYSTEM or Administrators, so a pipe another user squats never gets credentials.
+    #[cfg(windows)]
     pub async fn connect(require_admin_owner: bool) -> Result<Self> {
         let mut tries = 0;
         let raw = loop {
@@ -62,6 +71,21 @@ impl Client {
             bail!("The VPN-mode pipe isn't owned by SYSTEM or Administrators, so it was not trusted");
         }
         let pipe = unsafe { NamedPipeClient::from_raw_handle(raw) }?;
+        let (r, w) = tokio::io::split(pipe);
+        Ok(Self { reader: BufReader::new(r), writer: w, next_id: 1, buf: Vec::new() })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub async fn connect(_: bool) -> Result<Self> {
+        // Only systemd can bind this path in the root-owned /run directory.
+        let uid = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata("/proc/self")?);
+        let path = format!("/run/tunray-vpn-{uid}.sock");
+        let pipe = tokio::time::timeout(Duration::from_secs(3), NamedPipeClient::connect(&path))
+            .await?
+            .with_context(|| format!("VPN service unavailable. Enable tunray-vpn@{uid}.socket and restart TunRay"))?;
+        if pipe.peer_cred()?.uid() != 0 {
+            bail!("Untrusted VPN socket")
+        }
         let (r, w) = tokio::io::split(pipe);
         Ok(Self { reader: BufReader::new(r), writer: w, next_id: 1, buf: Vec::new() })
     }

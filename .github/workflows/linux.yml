@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
+name: Linux desktop preview
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm install --global npm@11.6.2
+      - run: bash scripts/setup-linux.sh --install
+      - run: bash scripts/test-linux.sh
+      - run: bash scripts/build-linux.sh
+      - working-directory: dist/linux
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Check Debian lifecycle in disposable Ubuntu containers
+        run: |
+          for version in 24.04 26.04; do
+            docker run --rm -i -v "$PWD:/src:ro" "ubuntu:$version" bash -se <<'CHECK'
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends libglib2.0-bin /src/dist/linux/*.deb
+          runuser -u ubuntu -- python3 /src/scripts/linux-smoke.py /usr/bin/tunrayd
+          apt-get install -y --reinstall /src/dist/linux/*.deb
+          apt-get purge -y tun-ray
+          test ! -f /usr/bin/TunRay
+          CHECK
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tunray-linux-preview
+          path: dist/linux/
+          if-no-files-found: error

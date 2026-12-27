@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
+set -eu
+if [ -d /run/systemd/system ]; then
+    systemctl stop 'tunray-vpn@*.socket' 'tunray-vpn@*.service'
+fi
+if [ "$1" = remove ]; then
+    for f in /etc/systemd/system/sockets.target.wants/tunray-vpn@*.socket; do
+        if [ -L "$f" ]; then systemctl disable "${f##*/}"; fi
+    done
+fi
