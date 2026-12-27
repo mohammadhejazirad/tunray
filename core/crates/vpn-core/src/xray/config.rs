@@ -422,7 +422,8 @@ pub fn local_inbounds(local: &LocalInbound) -> Vec<Value> {
     let [socks, http] = inbound_pair(local);
     let mut inbounds = vec![socks, http];
     if let Some(port) = local.system_port {
-        inbounds.push(json!({ "tag": "in-system", "listen": local.listen(), "port": port, "protocol": "mixed", "settings": { "auth": "noauth", "udp": true },
+        // Desktop proxy clients use no credentials. LAN sharing only applies to the app ports.
+        inbounds.push(json!({ "tag": "in-system", "listen": "127.0.0.1", "port": port, "protocol": "mixed", "settings": { "auth": "noauth", "udp": true },
                               "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true } }));
     }
     inbounds
@@ -550,7 +551,7 @@ pub fn server_routes(p: &Profile, looked_up: &[std::net::IpAddr]) -> Vec<std::ne
 /// 8.8.8.8 passes through most servers that carry TCP, with a new connection per lookup, as the TUN modes of v2rayN
 /// (sing-box), Hiddify and others do by default. DoH to `dns.google` by name covers servers that refuse connections to
 /// bare IP addresses, and the server resolves that name. Four DoH servers asked at once all timed out together
-/// through servers that worked in App ports and Whole PC.
+/// through servers that worked in App ports and System Proxy.
 pub const TUN_DNS: &[&str] = &["tcp://8.8.8.8", "https://dns.google/dns-query"];
 
 /// The resolvers in front of OpenVPN, by address only. A DoH host given by name would need a lookup first, and with a

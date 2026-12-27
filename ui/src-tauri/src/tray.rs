@@ -23,7 +23,7 @@ const TEXT: &[(&str, &str)] = &[
     ("no_servers", "No working servers yet"),
     ("mode", "Mode"),
     ("app_ports", "App ports"),
-    ("whole_pc", "Whole PC"),
+    ("whole_pc", "System Proxy"),
     ("vpn_mode", "VPN mode"),
     ("quit", "Quit (disconnects)"),
     ("update", "Restart to update to {version}"),
@@ -155,7 +155,7 @@ pub struct Conn {
     pub blocked: bool,
     pub live: Option<String>,
     pub mode: Mode,
-    /// Whole PC is wanted. It stays set under VPN mode, so leaving VPN mode for App ports has to clear it.
+    /// System Proxy is wanted. It stays set under VPN mode, so leaving VPN mode for App ports has to clear it.
     pub system_proxy: bool,
     pub verified_ms: Option<u64>,
 }
@@ -563,7 +563,7 @@ fn connect(app: &AppHandle, id: String) {
     });
 }
 
-/// The calls that leave for App ports or Whole PC, in the window's order: Whole PC first, then out of VPN mode.
+/// The calls that leave for App ports or System Proxy, in the window's order: System Proxy first, then out of VPN mode.
 fn mode_steps(e: &Conn, m: Mode) -> Vec<Value> {
     let mut steps = Vec::new();
     if e.system_proxy != (m == Mode::System) {
@@ -738,7 +738,7 @@ mod tests {
     #[test]
     fn leaving_vpn_mode_follows_the_window() {
         let kinds = |e: &Conn, m: Mode| mode_steps(e, m).iter().map(|s| format!("{}={}", s["type"].as_str().unwrap(), s["enabled"])).collect::<Vec<_>>();
-        // Whole PC stays wanted under VPN mode, so App ports has to turn it off as well.
+        // System Proxy stays wanted under VPN mode, so App ports has to turn it off as well.
         let vpn_over_pc = Conn { mode: Mode::Vpn, system_proxy: true, ..Default::default() };
         assert_eq!(kinds(&vpn_over_pc, Mode::Ports), ["set_system_proxy=false", "set_vpn_mode=false"]);
         assert_eq!(kinds(&vpn_over_pc, Mode::System), ["set_vpn_mode=false"]);

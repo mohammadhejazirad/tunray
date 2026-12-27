@@ -180,7 +180,7 @@ fn tun_conflict(plan: &StartPlan) -> Option<String> {
     if plan.interface.is_some() {
         return None;
     }
-    netenv::scan(false).into_iter().find(|c| c.blocks_tun).map(|c| format!("Another VPN ({}) is active. Turn it off to use VPN mode, or use App ports / Whole PC.", c.name))
+    netenv::scan(false).into_iter().find(|c| c.blocks_tun).map(|c| format!("Another VPN ({}) is active. Turn it off to use VPN mode, or use App ports / System Proxy.", c.name))
 }
 
 fn same_subnet(a: (std::net::Ipv4Addr, u8), b: (std::net::Ipv4Addr, u8)) -> bool {

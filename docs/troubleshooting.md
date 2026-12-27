@@ -103,7 +103,7 @@ port. Use another server for those apps, or send them direct with a rule.
 
 **"SOCKS and HTTP servers in VPN mode need a newer TunRay service".**
 The installed VPN-mode service is from an older version and can't read these
-servers. Reinstall TunRay to update it, or use App ports or Whole PC with that
+servers. Reinstall TunRay to update it, or use App ports or System Proxy with that
 server.
 
 **An Xray config came in, but something from it is missing.**
@@ -130,14 +130,14 @@ recovery on, TunRay moves to the fastest working server by itself.
 **VPN mode won't start: "Windscribe blocks VPN mode" (or another VPN's name).**
 That VPN's firewall or kill switch only lets traffic out through its own
 adapter, so it refuses traffic from TunRay's. Turn that firewall off in the
-VPN's settings, or disconnect it, then try again. App ports and Whole PC work
+VPN's settings, or disconnect it, then try again. App ports and System Proxy work
 next to it as they are.
 
 **VPN mode won't start: "(VPN name) is connected, and its firewall, kill switch or routes may be keeping VPN mode from starting".**
 Another VPN was connected when VPN mode started, and the start failed on this
 PC: the TunRay adapter didn't come up or carry traffic, Windows sent traffic
 past it, or Xray stopped while setting it up. Disconnect that VPN or turn off
-its firewall or kill switch, then try again. App ports and Whole PC work next
+its firewall or kill switch, then try again. App ports and System Proxy work next
 to it. The details under the message show what failed. A server that didn't
 answer, or turned the sign-in down, isn't blamed on the other VPN.
 
@@ -175,7 +175,7 @@ IPv6 on the adapter if it had IPv6, and the message says what it saw last.
 or couldn't be removed: restart the PC.
 "Windows didn't list it" or "Wintun was still creating it" mean the adapter
 wasn't made in time. Another VPN's firewall or kill switch can cause this,
-so turn it off or disconnect that VPN, or use App ports or Whole PC. "Xray
+so turn it off or disconnect that VPN, or use App ports or System Proxy. "Xray
 stopped while setting it up" ends with what Xray said. Otherwise restart the
 PC and try again, and send a diagnostics report with the full message if it
 keeps happening. If the start worked without IPv6, VPN mode skips IPv6 until
@@ -188,10 +188,10 @@ around the tunnel. Disconnect the other VPN, then try again.
 **VPN mode won't start, or a test fails: "name lookups through it failed".**
 The server carries web traffic, but website names couldn't be looked up
 through it, and VPN mode needs that: apps would connect and find no site. App
-ports and Whole PC leave the lookup to the server, so the same server may still
+ports and System Proxy leave the lookup to the server, so the same server may still
 work there. VPN mode asks two resolvers through the server at once, DNS over
 TCP to `8.8.8.8` and DNS over HTTPS from `dns.google`, and either answering is
-enough, so this means neither answered. Use App ports or Whole PC with it, or try
+enough, so this means neither answered. Use App ports or System Proxy with it, or try
 another server in VPN mode. While VPN mode is on, tests check these lookups
 too, so a server that fails them shows as failed with this reason.
 
@@ -203,13 +203,13 @@ Since 0.2.9 a miss is checked again with the same Xray for up to 30 seconds
 while the server still answers, because the first handshakes through a server
 can take a few seconds after a cold start. If it still stops, the server
 stopped answering or something on this PC blocks the adapter. The message
-after the colon says which. Test the server, or try App ports or Whole PC with
+after the colon says which. Test the server, or try App ports or System Proxy with
 it.
 
 **VPN mode fails or is slow while App ports works, on a PC with a cable and Wi-Fi.**
 In VPN mode Xray sends its connections to the server out through Wi-Fi whenever
 Wi-Fi is connected, even when Windows uses the cable for everything else. App
-ports and Whole PC follow Windows' routes, usually the cable. If the Wi-Fi
+ports and System Proxy follow Windows' routes, usually the cable. If the Wi-Fi
 network can't reach the server, disconnect Wi-Fi or unplug the cable so both
 modes use the same network, then connect again.
 
@@ -272,18 +272,18 @@ its port, so a restart that can't start is no longer shown as connected.
 Connect again. If it keeps happening, save a diagnostics report in
 **Settings › Help** and include it when you report the problem.
 
-**Websites don't load after TunRay closed unexpectedly or Windows shut down (Whole PC mode).**
+**Websites don't load after TunRay closed unexpectedly or Windows shut down (System Proxy mode).**
 TunRay saves the previous Windows proxy setting before changing it and puts it
-back on the next start. If Windows shut down while Whole PC was on, TunRay also
+back on the next start. If Windows shut down while System Proxy was on, TunRay also
 puts it back when you next sign in to Windows, even if TunRay doesn't start
 then. That runs only at the next sign-in of the same Windows user, not at the
 Windows sign-in screen and not for other users. Open TunRay once and it
 restores the setting too. You can also turn off **Use a proxy server** in
 Windows Settings › Network & internet › Proxy.
 
-**Store apps have no internet in Whole PC mode.**
+**Store apps have no internet in System Proxy mode.**
 Apps from the Microsoft Store (Mail, the Store itself, some games) aren't
-allowed to reach `127.0.0.1`, where Whole PC points the Windows proxy, so they
+allowed to reach `127.0.0.1`, where System Proxy points the Windows proxy, so they
 fail while it's on. Use VPN mode for them, or allow one app from an
 administrator PowerShell. First find its package name:
 
@@ -296,8 +296,8 @@ CheckNetIsolation LoopbackExempt -a -n="<PackageFamilyName>"
 exemption back. TunRay doesn't do this for you, since it needs administrator
 rights and changes a Windows setting for that app outside TunRay.
 
-**Whole PC doesn't cover video calls, WebRTC or games.**
-Whole PC sets the Windows proxy, which only carries TCP connections from apps
+**System Proxy doesn't cover video calls, WebRTC or games.**
+System Proxy sets the Windows proxy, which only carries TCP connections from apps
 that follow it. UDP traffic, such as WebRTC in browsers, voice and video calls
 and most games, goes out directly. Browsers can also reveal your real address
 through WebRTC. Use VPN mode to send that traffic through the server too.
@@ -305,7 +305,7 @@ through WebRTC. Use VPN mode to send that traffic through the server too.
 ## OpenVPN
 
 **"OpenVPN servers work in VPN mode only".**
-App ports and Whole PC run through Xray, which can't carry OpenVPN. Switch the
+App ports and System Proxy run through Xray, which can't carry OpenVPN. Switch the
 mode to VPN, then connect.
 
 **"points to a separate file. Pick that file together with the .ovpn file".**

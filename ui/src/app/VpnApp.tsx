@@ -586,7 +586,7 @@ export default function VpnApp() {
         toast.warning(t('Cisco AnyConnect requires VPN mode.'))
         return
       }
-      toast.warning(t('OpenVPN servers work in VPN mode only'), { description: t('Turn on VPN mode to use {name}. App ports and Whole PC run through Xray, which can\'t carry OpenVPN.', { name: s.name }) })
+      toast.warning(t('OpenVPN servers work in VPN mode only'), { description: t('Turn on VPN mode to use {name}. App ports and System Proxy run through Xray, which can\'t carry OpenVPN.', { name: s.name }) })
       return
     }
     if (s.needs_auth && !s.has_auth) {
@@ -841,7 +841,7 @@ export default function VpnApp() {
   // The highlighted row is what Connect uses; the rest only covers an empty or filtered-out list.
   const chosen = servers.find((s) => s.id === sel) ?? picked ?? fastestWorking
   const errorCount = useMemo(() => logs.filter((l) => l.level === 'error').length, [logs])
-  // Whole PC first, then leaving VPN mode, so the reconnect after it already has the right ports.
+  // System Proxy first, then leaving VPN mode, so the reconnect after it already has the right ports.
   const setMode = async (m: Mode) => {
     // Leaving VPN mode would lift the kill switch's block, so that takes a Disconnect first.
     if (conn?.blocked && m !== 'vpn') return void toast.warning(t('Disconnect first to change the mode.'))

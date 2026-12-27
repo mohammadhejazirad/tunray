@@ -22,7 +22,11 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./TunRay_0.2.13_amd64.AppImage
 
 For the archive extract with tar -xzf TunRay_0.2.13_linux_x86_64.tar.gz and run ./TunRay/TunRay. Keep tunrayd and cores beside the executable. Install WebKitGTK 4.1, GTK 3, Ayatana AppIndicator, libxdo3, xdg-utils, iproute2, python3-gi, gsettings-desktop-schemas and gir1.2-secret-1. Use a graphical session with D-Bus and a private XDG runtime directory. A working Secret Service is needed for saved OpenVPN passwords.
 
-Start with App Ports and configure each client with the current local address and credentials. Local credentials change each daemon session. GNOME users can choose Whole PC. Neither mode provides a VPN, DNS protection or a kill switch.
+### Choosing a connection mode
+
+- **App ports** opens HTTP and SOCKS5 ports. Configure the apps you want to use with the addresses and credentials shown in TunRay. The desktop proxy stays unchanged.
+- **System Proxy** (formerly Whole PC, shown as **Proxy** in the sidebar) sets the current user's proxy on connection. GNOME uses GSettings. KDE Plasma uses KConfig and needs the matching kreadconfig and kwriteconfig tools from KDE 5 or 6. The desktop exception list stays in effect. Switching to App ports or disconnecting restores the previous settings unless another app changed them. Apps with their own networking, including many terminals and games, can go direct.
+- **VPN mode** uses a virtual network adapter. Choose this for applications that ignore the system proxy. Cisco AnyConnect and OpenVPN require this mode. Neither proxy mode provides system-wide DNS protection or a kill switch.
 
 Before updating or uninstalling, disable Start at login, disconnect, then quit TunRay. Install a trusted newer package manually with apt. Remove with sudo apt remove tun-ray. For portable builds remove the extracted program directory or AppImage. Profiles and settings remain in the user account. To revoke access run sudo systemctl disable --now "tunray-vpn@$(id -u).socket".
 

@@ -145,7 +145,7 @@ pub enum Request {
         #[serde(default)]
         kill_switch: Option<KillOptions>,
     },
-    /// Resets apps' loopback connections to the engine's own ports (App ports, Whole PC), so they reconnect and new
+    /// Resets apps' loopback connections to the engine's own ports (App ports, System Proxy), so they reconnect and new
     /// rules reach them. Connections whose app-side port is in `keep` stay open.
     ResetConnections {
         ports: Vec<u16>,

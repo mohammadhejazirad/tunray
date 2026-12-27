@@ -37,7 +37,7 @@ fn register_14_system_proxy_is_journaled_and_restored() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// A shutdown can end TunRay while Whole PC holds the Windows proxy. A RunOnce value then restores it at the next sign-in.
+/// A shutdown can end TunRay while System Proxy holds the Windows proxy. A RunOnce value then restores it at the next sign-in.
 #[test]
 fn whole_pc_proxy_is_restored_at_the_next_sign_in() {
     let root = format!(r"Software\tunray-test\runonce-{}", std::process::id());

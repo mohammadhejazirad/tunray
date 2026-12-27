@@ -90,7 +90,7 @@ export const MODE_LABEL = {
     return t('App ports')
   },
   get system() {
-    return t('Whole PC')
+    return t('System Proxy')
   },
   get vpn() {
     return t('VPN mode')

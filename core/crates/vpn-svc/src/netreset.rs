@@ -184,7 +184,7 @@ fn delete_all(rows: &[Row], picked: &[usize], kept: usize) -> Summary {
     s
 }
 
-/// For App ports and Whole PC: connections apps made to the engine's local ports.
+/// For App ports and System Proxy: connections apps made to the engine's local ports.
 #[cfg(windows)]
 pub fn reset_loopback(ports: &[u16], keep: &[u16]) -> std::io::Result<Summary> {
     let rows = win::table()?;

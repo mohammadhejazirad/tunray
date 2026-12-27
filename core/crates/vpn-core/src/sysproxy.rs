@@ -218,8 +218,8 @@ impl SystemProxy {
     }
 
     #[cfg(target_os = "linux")]
-    fn gnome(&self, port: u16) -> Result<()> {
-        let out = std::process::Command::new("/usr/bin/python3").args(["-I", "-c", include_str!("gnome_proxy.py")]).arg(&self.journal).arg(port.to_string()).output()?;
+    fn desktop_proxy(&self, port: u16) -> Result<()> {
+        let out = std::process::Command::new("/usr/bin/python3").args(["-I", "-c", include_str!("linux_proxy.py")]).arg(&self.journal).arg(port.to_string()).output()?;
         anyhow::ensure!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr).trim());
         Ok(())
     }
@@ -232,7 +232,7 @@ impl SystemProxy {
     #[cfg(target_os = "linux")]
     pub fn enable_with(&self, http_port: u16, _bypass: &str) -> Result<()> {
         anyhow::ensure!(http_port != 0, "Invalid system port");
-        self.gnome(http_port)
+        self.desktop_proxy(http_port)
     }
 
     #[cfg(target_os = "linux")]
@@ -240,7 +240,7 @@ impl SystemProxy {
         if !self.journal.try_exists()? {
             return Ok(false);
         }
-        self.gnome(0)?;
+        self.desktop_proxy(0)?;
         Ok(true)
     }
 }

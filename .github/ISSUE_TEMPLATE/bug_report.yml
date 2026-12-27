@@ -44,7 +44,7 @@ body:
       multiple: true
       options:
         - App ports
-        - Whole PC
+        - System Proxy
         - VPN mode
   - type: dropdown
     id: server

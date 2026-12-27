@@ -332,10 +332,10 @@ fn needs_masque_service(p: &Profile) -> bool {
 /// the reason.
 fn proxy_server_check(p: &Profile, service_version: u32) -> Result<(), String> {
     if (is_proxy_server(p) || vpn_core::chain::entry_of(p).is_some_and(|e| is_proxy_server(&e))) && service_version < vpn_svc::proto::PROXY_SERVER_VERSION {
-        return Err(format!("{PROXY_OLD_SERVICE}. Reinstall TunRay to update it, or use App ports or Whole PC with this server."));
+        return Err(format!("{PROXY_OLD_SERVICE}. Reinstall TunRay to update it, or use App ports or System Proxy with this server."));
     }
     if needs_masque_service(p) && service_version < vpn_svc::proto::MASQUE_VERSION {
-        return Err(format!("{MASQUE_OLD_SERVICE}. Reinstall TunRay to update it, or use App ports or Whole PC with this server."));
+        return Err(format!("{MASQUE_OLD_SERVICE}. Reinstall TunRay to update it, or use App ports or System Proxy with this server."));
     }
     Ok(())
 }
@@ -1278,7 +1278,7 @@ impl Daemon {
     /// A failure that another connected VPN may have caused. It names that VPN, and no check of the network runs, since
     /// it would go through that VPN and say nothing about the server.
     fn other_vpn_failure(&self, kind: &str, server: String, kept: Option<String>, title: String, detail: String, vpn: &str) {
-        self.push_log("error", "app", format!("{vpn} is connected and may be what stopped VPN mode. Disconnect it or turn off its firewall or kill switch, or use App ports or Whole PC."));
+        self.push_log("error", "app", format!("{vpn} is connected and may be what stopped VPN mode. Disconnect it or turn off its firewall or kill switch, or use App ports or System Proxy."));
         // A recovery's tries only go to the log, as in failure(), or a retry loop would repeat this notice.
         if self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             return;
@@ -1470,7 +1470,8 @@ impl Daemon {
                 auth: s.filter(|s| s.local.auth).map(|s| format!("{}:{}", s.local.creds.user, s.local.creds.pass)),
                 vpn_mode: inner.settings.vpn_mode,
                 vpn_service: inner.vpn_service.into(),
-                linux_gnome: cfg!(target_os = "linux").then(gnome_desktop),
+                linux_gnome: cfg!(target_os = "linux").then(|| desktop("gnome")),
+                linux_kde: cfg!(target_os = "linux").then(|| desktop("kde")),
                 blocked: self.blocked.load(std::sync::atomic::Ordering::SeqCst),
                 traffic: self.traffic.lock().ok().and_then(|t| t.1),
                 exit: (inner.phase == ConnPhase::On).then(|| self.exit_view(s.map(|s| s.profile.id.as_str()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.as_str())))).flatten(),
@@ -1710,7 +1711,7 @@ impl Daemon {
     }
 
     /// `with_lookup_failures` also removes servers that failed only VPN mode's lookups. The removal after a test keeps them,
-    /// since App ports and Whole PC may still work with them.
+    /// since App ports and System Proxy may still work with them.
     async fn remove_failed_where(self: &Arc<Self>, with_lookup_failures: bool) -> Result<usize> {
         let ids: Vec<String> = {
             let inner = self.inner.lock().await;
@@ -1904,7 +1905,7 @@ impl Daemon {
             interface,
             hold: Some(self.hold_tests.subscribe()),
             shaping: test_cfg.3,
-            // VPN mode looks names up through the server, which App ports and Whole PC leave to the server itself.
+            // VPN mode looks names up through the server, which App ports and System Proxy leave to the server itself.
             lookups: test_cfg.4,
         };
         let (mut ok, retry, _, failed) = self.test_pass(profiles, kind, &opts, &bin, cancel, around, false).await;
@@ -2427,15 +2428,25 @@ impl Daemon {
 
     async fn apply_system_proxy(&self) {
         let inner = self.inner.lock().await;
+        let live = inner.session.is_some();
         let port = inner.session.as_ref().and_then(|s| s.local.system_port);
         let want = inner.want_system_proxy;
         let bypass = inner.settings.bypass.clone();
         drop(inner);
         let r = match (want, port) {
             (true, Some(p)) => self.sysproxy.enable_with(p, &bypass).map(|_| ()),
+            (true, None) if live => Err(anyhow::anyhow!("No local port available for System Proxy")),
             _ => self.sysproxy.restore().map(|_| ()),
         };
         if let Err(e) = r {
+            // Do not display System Proxy as active if the desktop refused it.
+            if want && live {
+                let mut inner = self.inner.lock().await;
+                if inner.want_system_proxy && inner.session.as_ref().is_some_and(|s| s.local.system_port == port) {
+                    inner.want_system_proxy = false;
+                    self.persist(&inner);
+                }
+            }
             self.notice("error", "Could not change the system proxy setting", Some(format!("{e:#}")));
         }
     }
@@ -2855,7 +2866,9 @@ impl Daemon {
         };
         // The window shows "off" first. Then the Windows proxy, the service's session and the local core all stop at once.
         self.broadcast_state().await;
-        let _ = self.sysproxy.restore();
+        if let Err(e) = self.sysproxy.restore() {
+            self.notice("error", "Could not restore the system proxy setting", Some(format!("{e:#}")));
+        }
         let had_session = session.is_some() || self.blocked.load(std::sync::atomic::Ordering::SeqCst);
         let local = async {
             if let Some(s) = session {
@@ -2874,18 +2887,23 @@ impl Daemon {
 
     pub async fn set_system_proxy(self: &Arc<Self>, enabled: bool) -> Result<()> {
         #[cfg(target_os = "linux")]
-        if enabled && !gnome_desktop() {
-            bail!("System proxy requires GNOME. Choose App Ports on this desktop.")
+        if enabled && !desktop("gnome") && !desktop("kde") {
+            bail!("System Proxy requires GNOME or KDE Plasma. Choose App ports on this desktop.")
         }
         let live = {
             let mut inner = self.inner.lock().await;
+            // Restore before closing the listener so apps never point at a closed port.
+            if !enabled {
+                self.sysproxy.restore()?;
+            }
             inner.want_system_proxy = enabled;
             self.persist(&inner);
-            inner.session.as_ref().map(|s| (s.profile.id.clone(), s.local.system_port.is_some()))
+            inner.session.as_ref().map(|s| s.local.system_port.is_some())
         };
-        match live {
-            Some((_, has_port)) if enabled && !has_port => self.refresh_core(false).await,
-            _ => self.apply_system_proxy().await,
+        if live.is_some_and(|has_port| enabled != has_port) {
+            self.refresh_core(false).await;
+        } else if enabled {
+            self.apply_system_proxy().await;
         }
         self.broadcast_state().await;
         Ok(())
@@ -3486,7 +3504,7 @@ impl Daemon {
         let mode = if snap.conn.vpn_mode {
             "VPN mode"
         } else if snap.conn.system_proxy {
-            "Whole PC (Windows proxy)"
+            "System Proxy"
         } else {
             "App ports"
         };
@@ -3738,7 +3756,7 @@ impl Daemon {
         Ok(self.settings().await)
     }
 
-    /// Puts changed local ports and connection options into the live App ports or Whole PC connection without
+    /// Puts changed local ports and connection options into the live App ports or System Proxy connection without
     /// stopping it. `redial` dials the server again with them, after a throwaway core shows it still answers that way.
     async fn refresh_core(self: &Arc<Self>, redial: bool) {
         let (id, core, profile, held, sys, probe) = {
@@ -4336,7 +4354,7 @@ impl Daemon {
         if enabled {
             let blocked = self.inner.lock().await.conflicts.iter().find(|c| c.blocks_tun).map(|c| c.name.clone());
             if let Some(name) = blocked {
-                bail!("Another VPN ({name}) is active. Turn it off to use VPN mode, or use App ports or Whole PC.");
+                bail!("Another VPN ({name}) is active. Turn it off to use VPN mode, or use App ports or System Proxy.");
             }
             self.svc_call(vpn_svc::proto::Request::Hello).await?;
         }
@@ -4645,12 +4663,13 @@ impl Daemon {
                         Some(name) => (
                             format!("{name} blocks VPN mode"),
                             format!(
-                                "{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. Whole PC and App ports work alongside it."
+                                "{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. System Proxy and App ports work alongside it."
                             ),
                         ),
-                        None => {
-                            ("A firewall blocks VPN mode".to_string(), "A firewall or security app on this PC refused traffic through TunRay's adapter. Whole PC and App ports still work.".to_string())
-                        }
+                        None => (
+                            "A firewall blocks VPN mode".to_string(),
+                            "A firewall or security app on this PC refused traffic through TunRay's adapter. System Proxy and App ports still work.".to_string(),
+                        ),
                     };
                     self.push_log("error", "app", format!("{title}: {detail}"));
                     let _ = self.events.send(Event::Notice {
@@ -5515,7 +5534,7 @@ mod cause_tests {
             (p::FIREWALL_BLOCKED, "firewall_blocked"),
             ("Failed to start: main: failed to start server > bind: Only one usage of each socket address is normally permitted.", "port_taken"),
             ("Xray did not open port 10808 within 8000 ms, because another app (process 77) listens on it", "port_taken"),
-            ("Another VPN (WireGuard) is active. Turn it off to use VPN mode, or use App ports / Whole PC.", "other_vpn"),
+            ("Another VPN (WireGuard) is active. Turn it off to use VPN mode, or use App ports / System Proxy.", "other_vpn"),
             (SERVICE_GONE, "service_stopped"),
             ("The VPN-mode service closed the connection", "service_stopped"),
             ("VPN mode needs the TunRay service, which runs with administrator rights, and this copy of TunRay doesn't have it", "service_missing"),
@@ -6563,6 +6582,6 @@ fn write_export(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     opts.create_new(true).write(true).open(path)?.write_all(bytes)
 }
 
-fn gnome_desktop() -> bool {
-    std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').any(|s| s.eq_ignore_ascii_case("gnome"))
+fn desktop(name: &str) -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').any(|s| s.eq_ignore_ascii_case(name))
 }

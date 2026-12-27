@@ -97,12 +97,12 @@ to run it on your own PC.
 
 **Linux preview** · [Build](docs/linux-port/BUILD.md) · [Install](docs/linux-port/INSTALLATION.md) · [Limitations](docs/linux-port/KNOWN-LIMITATIONS.md)
 
-The experimental Ubuntu x86_64 build supports App Ports and GNOME proxy settings. See the [installation guide](docs/linux-port/INSTALLATION.md) to enable experimental Global and Rules VPN modes. The installed Linux service also supports OpenVPN TUN profiles and Cisco AnyConnect gateways with username and password sign-in through the distribution’s OpenVPN and OpenConnect packages. Linux has no kill switch.
+The experimental Ubuntu x86_64 build supports App Ports and System Proxy for GNOME and KDE Plasma. See the [installation guide](docs/linux-port/INSTALLATION.md) to enable experimental Global and Rules VPN modes. The installed Linux service also supports OpenVPN TUN profiles and Cisco AnyConnect gateways with username and password sign-in through the distribution’s OpenVPN and OpenConnect packages. Linux has no kill switch.
 
 | File | What it is |
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
-| `TunRay_<version>_x64-portable.zip` | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| `TunRay_<version>_x64-portable.zip` | Runs from any folder without installing. App ports and System Proxy work, but VPN mode and OpenVPN need the installer. |
 | `SHA256SUMS.txt` | Checksums for both. |
 
 Get them from [**Releases**](https://github.com/Mahan-Imanian/tunray/releases/latest),
@@ -152,7 +152,7 @@ which share their core with Windows 10 21H2 and Windows 11 24H2.
    The fastest working ones rise to the top.
 3. **Connect.** Double-click a server or press <kbd>Enter</kbd>. The sidebar
    shows the path from this PC through the server.
-4. **Choose who uses it.** **VPN** covers every app, **Whole PC** sets the
+4. **Choose who uses it.** **VPN** covers every app, **System Proxy** sets the
    Windows proxy, and **Apps** leaves it to apps you point at the local ports.
 
 The [user guide](docs/user-guide.md) covers every setting.
@@ -184,7 +184,7 @@ The [user guide](docs/user-guide.md) covers every setting.
 
 **Connecting**
 - Three modes: **VPN** (every app, through a virtual adapter and a Windows
-  service, with DNS answered through the server), **Whole PC** (the Windows
+  service, with DNS answered through the server), **System Proxy** (the Windows
   proxy, put back on disconnect, on the next start after a crash, and at your
   next sign-in if Windows shut down while it was on) and **App ports** (local
   SOCKS5 and HTTP ports, password-protected by default).
@@ -348,7 +348,7 @@ servers renamed for clarity.
 ```mermaid
 flowchart LR
     UI[TunRay window<br/>Tauri + React] -- named pipe --> D[tunrayd<br/>engine, per user]
-    D --> X1[Xray<br/>App ports / Whole PC]
+    D --> X1[Xray<br/>App ports / System Proxy]
     D -- named pipe --> S[tunray-svc<br/>Windows service]
     S --> X2[Xray TUN<br/>VPN mode]
     X1 --> SRV((Your server))
@@ -378,7 +378,7 @@ sets out where each client is the better choice.
 
 **Which mode should I use?**
 VPN mode, the default, covers every app, including games and apps that ignore
-proxy settings. Whole PC covers browsers and most apps without a virtual
+proxy settings. System Proxy covers browsers and most apps without a virtual
 adapter. App ports suits one or two apps you set up by hand.
 
 **Why is the delay different from another app's?**
@@ -387,12 +387,12 @@ does. Apps that count only the first request also include setting up the
 tunnel, which shows roughly three to four times more for the same server.
 
 **Can it run next to another VPN?**
-App ports and Whole PC can, and tests go around the other VPN so results match
+App ports and System Proxy can, and tests go around the other VPN so results match
 your own connection. VPN mode tries too, through the other VPN or around it,
 but a VPN whose firewall or kill switch only lets traffic out through its own
 adapter (Windscribe's does) blocks it. When VPN mode then fails on this PC,
 the message names that VPN. Turn its firewall or kill switch off or disconnect
-it to use VPN mode, or keep it and use App ports or Whole PC.
+it to use VPN mode, or keep it and use App ports or System Proxy.
 
 **Where are my servers stored?**
 In `%LOCALAPPDATA%\app.tunray.desktop\`. Nothing is uploaded.
@@ -407,7 +407,7 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
   to `8.8.8.8` and over HTTPS from `dns.google` at once. This setup hasn't been run live yet. A
   server that carries web traffic but not these lookups fails in VPN mode, and
   while VPN mode is on its test fails too, though it may still work in App
-  ports and Whole PC. The lookups to `8.8.8.8` are plain DNS after the server.
+  ports and System Proxy. The lookups to `8.8.8.8` are plain DNS after the server.
 - The kill switch hasn't been run live on a PC yet. It works in VPN mode only,
   and not while another VPN is connected. It lets TunRay's own Xray and
   OpenVPN through, so tests and reconnects work while it blocks. That also
@@ -439,7 +439,7 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - After a rule change, IPv6 and QUIC connections keep their old route until
   they close. Without the installed service (the portable build), open
   connections keep their old route until they reconnect.
-- Whole PC mode only carries TCP from apps that follow the Windows proxy.
+- System Proxy mode only carries TCP from apps that follow the Windows proxy.
   WebRTC, calls and most games go out directly, and Microsoft Store apps can't
   use it without a loopback exemption. Use VPN mode for those.
 - Newer NekoBox builds keep their profiles in a database TunRay can't read.

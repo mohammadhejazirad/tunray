@@ -23,3 +23,9 @@ On Ubuntu 26.04.1 x86_64, the installed DEB was replaced in place at the same ve
 The final build used OpenConnect with CSTP over TLS. One gateway passed the host test. IPv4 and IPv6 route lookups selected TunRay. The configured DNS server answered over UDP and TCP. An uncached system resolver query used the tunnel. Two HTTPS probes with proxies disabled returned HTTP 204 and tunnel receive counters increased. Disconnect removed the adapter and restored the original policy rules, DNS servers and domains. External IPv6 connectivity was not tested.
 
 The Rust workspace passed 384 tests with 9 ignored. Formatting, Clippy, TypeScript, theme checks, lint with warnings, Vite and DEB packaging completed. The isolated Linux tests passed for keyring storage, Xray Global and Rules, and OpenVPN.
+
+## 0.2.13 System Proxy verification
+
+A local VLESS server and HTTP 204 endpoint exercised the release daemon with disposable GNOME settings and KDE 6 KConfig files under separate D-Bus sessions. The first run with another desktop daemon occupying the VPN service socket timed out on disconnect. With one daemon running, both cases passed. The test read the desktop proxy values, sent HTTP and SOCKS5 requests to those ports, and verified restoration and listener closure on switching to App ports and on disconnect. This checks KConfig and the proxy endpoints, not a full Plasma desktop or every application's proxy discovery. Windows and macOS were not run.
+
+Rust workspace tests passed with 385 passed and 9 ignored. The loopback binding test covers LAN sharing. TypeScript, theme checks, lint with warnings, Vite and DEB packaging completed.

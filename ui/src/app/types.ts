@@ -49,6 +49,7 @@ export type ConnView = {
   vpn_mode?: boolean
   /** 'lost': the link to the service dropped while VPN mode was on, and the engine is checking that it still runs. */
   linux_gnome?: boolean
+  linux_kde?: boolean
   vpn_service?: 'ready' | 'missing' | 'lost' | 'unknown' | ''
   /** The kill switch blocks traffic outside VPN mode's tunnel, and no session carries it. */
   blocked?: boolean

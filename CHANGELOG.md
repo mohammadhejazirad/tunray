@@ -7,6 +7,11 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+### Changed
+
+- Whole PC is now called System Proxy (Proxy in the sidebar). Its unauthenticated listener stays on loopback even when App ports are shared over the LAN. Switching to App ports closes that listener.
+- Linux System Proxy now supports KDE Plasma through KConfig alongside GNOME.
+
 ### Added
 
 - Cisco AnyConnect on Linux with multiple gateway imports, username and password sign-in, and full-tunnel VPN Mode through OpenConnect.

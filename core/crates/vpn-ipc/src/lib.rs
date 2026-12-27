@@ -454,6 +454,8 @@ pub struct ConnView {
     /// Linux desktop integration. Absent for older engines and other platforms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linux_gnome: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linux_kde: Option<bool>,
     /// The kill switch blocks traffic outside VPN mode's tunnel and no session carries it, so apps can't reach the
     /// internet until VPN mode runs again or the user disconnects.
     #[serde(default)]

@@ -195,7 +195,7 @@ export function ConnModule(p: {
   const shown: Phase = p.switching ? 'on' : phase
   const blocked = !!p.blocked && phase === 'off' && !p.linkLost
 
-  const title = p.linkLost ? t('Reconnecting to the engine…') : p.serviceLost && phase === 'on' ? t('Checking VPN mode…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? (p.mode === 'ports' ? t('Connected') : t('Protected')) : blocked ? t('Traffic blocked') : t('Not protected')
+  const title = p.linkLost ? t('Reconnecting to the engine…') : p.serviceLost && phase === 'on' ? t('Checking VPN mode…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? (p.mode === 'vpn' ? t('Protected') : t('Connected')) : blocked ? t('Traffic blocked') : t('Not protected')
   const serverSub = phase === 'connecting' ? t('Checking it answers…') : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : t('Ready, not tested yet')) : t('Pick a server to connect')
   const internetSub = phase === 'on' && server ? t('Through {name}', { name: server.name }) : blocked ? t('Blocked by the kill switch') : t('Directly from this PC')
   const mode = p.mode
@@ -274,7 +274,7 @@ export function ConnModule(p: {
         onChange={(v) => p.onMode(v)}
         items={[
           { value: 'ports', label: <span className="seg" title={MODE_LABEL.ports}><Plug size={15} aria-hidden /><span>{t('App ports@short')}</span></span> },
-          { value: 'system', label: <span className="seg" title={MODE_LABEL.system}><Monitor size={15} aria-hidden /><span>{MODE_LABEL.system}</span></span> },
+          { value: 'system', label: <span className="seg" title={MODE_LABEL.system} aria-label={MODE_LABEL.system}><Monitor size={15} aria-hidden /><span>{t('Proxy')}</span></span> },
           { value: 'vpn', label: <span className="seg" title={MODE_LABEL.vpn}><ShieldCheck size={15} aria-hidden /><span>{t('VPN mode@short')}</span></span> },
         ]}
       />

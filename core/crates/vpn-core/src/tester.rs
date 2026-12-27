@@ -288,7 +288,7 @@ async fn probe(port: u16, creds: &Credentials, opts: &TestOptions) -> Outcome {
 }
 
 /// What a test says about a server that carries traffic but not VPN mode's name lookups.
-pub const LOOKUPS_FAILED: &str = "It connects, but name lookups through it failed, and VPN mode needs them. App ports and Whole PC may still work";
+pub const LOOKUPS_FAILED: &str = "It connects, but name lookups through it failed, and VPN mode needs them. App ports and System Proxy may still work";
 
 /// The test address's name looked up through the server the two ways VPN mode's Xray asks, both at once: DNS over TCP
 /// to 8.8.8.8 and over HTTPS from dns.google. Either answering is enough, as it is in VPN mode.

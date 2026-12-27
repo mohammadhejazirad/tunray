@@ -29,7 +29,7 @@ Download from [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest
 | File | Use it when |
 |---|---|
 | `TunRay_<version>_x64-setup.exe` | You want everything, including VPN mode. Installs for all users and asks for administrator rights once. |
-| `TunRay_<version>_x64-portable.zip` | You can't install software. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
+| `TunRay_<version>_x64-portable.zip` | You can't install software. App ports and System Proxy work, but VPN mode and OpenVPN need the installer. |
 | `SHA256SUMS.txt` | You want to check a download. |
 
 Check a download in PowerShell and compare the result with the matching line
@@ -244,7 +244,7 @@ When a connect fails because of something on this PC, such as a taken port, a
 firewall or a stopped service, the message says what happened and what to do
 next. A taken port comes with a button to **Settings › Local ports**.
 
-**OpenVPN servers** connect in VPN mode only; in App ports or Whole PC, TunRay
+**OpenVPN servers** connect in VPN mode only; in App ports or System Proxy, TunRay
 says so instead of trying. If the server asks for a username and password,
 TunRay asks once and keeps the password encrypted for your Windows account;
 **Sign-in** in the server details changes it. A sign-in file the config names
@@ -272,7 +272,7 @@ each round. After sleep or a network change it starts the connection afresh.
 Turn the moving off with **Settings › Connection › Recover on its own**.
 
 Switching to another Xray server, by hand or on its own, changes the running
-connection in place. In App ports and Whole PC the local ports stay open; in
+connection in place. In App ports and System Proxy the local ports stay open; in
 VPN mode the adapter stays up, so apps don't see a network change. A
 different server still means a different exit, so open connections through
 the old one are reset and apps reconnect at once. Hysteria2, WireGuard and
@@ -303,11 +303,11 @@ Pick one in the sidebar:
 | Mode | What goes through the server | Notes |
 |---|---|---|
 | **VPN** | Every app, through a virtual network adapter. | The default for new installs. Needs the installer (it runs through the TunRay service). Next to another VPN it goes through that VPN, unless its firewall blocks other adapters. DNS is answered through the server, and DNS outside the tunnel is blocked. The optional [kill switch](#kill-switch) also blocks other traffic while VPN mode is down. |
-| **Whole PC** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, after a crash on the next start, and after Windows shut down with it on at your next sign-in. It carries TCP only, so WebRTC, calls and most games go out directly, and Store apps need an exemption (see [Troubleshooting](troubleshooting.md)). |
+| **System Proxy** | Apps that follow the Windows proxy setting: browsers and most apps. | The previous proxy setting comes back on disconnect, after a crash on the next start, and after Windows shut down with it on at your next sign-in. It carries TCP only, so WebRTC, calls and most games go out directly, and Store apps need an exemption (see [Troubleshooting](troubleshooting.md)). |
 | **Apps** | Only apps you point at the local SOCKS5 or HTTP port. | See [Local ports](#local-ports). |
 
 If another VPN is connected, TunRay shows its name in the sidebar. App ports
-and Whole PC still work. VPN mode works too unless that VPN's firewall or kill
+and System Proxy still work. VPN mode works too unless that VPN's firewall or kill
 switch only lets traffic out through its own adapter, as Windscribe's does;
 TunRay then names it, and you can turn that firewall off or disconnect it.
 
@@ -574,7 +574,7 @@ working. **Overview** shows the addresses to copy.
   - **Connect to** lists up to 5 servers you used lately, then the 3 fastest
     from the last test. Servers that failed their test, need a username and
     password, or are OpenVPN servers outside VPN mode aren't listed.
-  - **Mode** switches between **App ports**, **Whole PC** and **VPN mode**.
+  - **Mode** switches between **App ports**, **System Proxy** and **VPN mode**.
     **VPN mode** opens the window and turns it on there, so you see any
     question from Windows and the result. While the kill switch blocks traffic
     only **VPN mode** can be picked.

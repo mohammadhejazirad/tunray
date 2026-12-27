@@ -8,6 +8,6 @@ The daemon uses XDG_DATA_HOME/tunray (default ~/.local/share/tunray) for encrypt
 
 App Ports runs verified Xray with configuration on stdin. The daemon checks the loopback listening socket inode against the child's open descriptors. Parent thread death terminates the child. Linux skips the Windows prewarmed process pool. iproute2 supplies interface and address snapshots to existing network-change logic.
 
-Whole PC uses a mixed loopback port and Gio through isolated system Python. The GNOME helper locks the data directory, journals affected values before changes and leaves the ignore list alone. Disconnect and engine startup attempt recovery. Apps that ignore desktop proxies remain direct.
+System Proxy uses a mixed loopback port and Gio through isolated system Python. GNOME uses GSettings and Plasma uses KConfig with a KIO reload signal. The helper locks the data directory, journals affected values before changes and leaves the ignore list alone. Disconnect and engine startup attempt recovery. Apps that ignore desktop proxies remain direct.
 
 VPN Mode uses a per-UID systemd socket. A dedicated service starts verified Xray and routes IPv4 and available IPv6 through TunRay using table 20266 and rule priority 9988. Traffic from the service UID bypasses these rules to avoid loops. LAN and DNS handling precede custom rules. With the local resolved stub the service assigns per-link DNS and the ~. domain. Closing the TUN removes its routes and DNS configuration. The service removes its policy rules on disconnect and on unit cleanup.

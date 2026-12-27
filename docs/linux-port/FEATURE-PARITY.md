@@ -7,7 +7,7 @@ Windows entries describe the existing implementation. Windows tests have not run
 | Desktop | WebView2 | WebKitGTK, X11 and Wayland startup tested |
 | Engine | Named pipe with SID check | Private Unix socket and peer UID checks |
 | App Ports | Xray | Verified Xray 26.11.9, authenticated HTTP and SOCKS5 tested |
-| Whole PC | Windows proxy and RunOnce | Experimental GNOME proxy, previous values restored on disconnect or next launch, no login-only recovery |
+| System Proxy | Windows proxy and RunOnce | Experimental GNOME and KDE Plasma proxy, previous values restored on disconnect or next launch, no login-only recovery |
 | App selection | Process enumeration | Unavailable |
 | Server protocols | Shared parser and Xray | Shared configs, local VLESS exercised, no claim of live coverage for all protocols |
 | Tests, switches, subscription updates | Shared daemon | Shared code and fixture tests, external providers untested |

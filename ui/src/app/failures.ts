@@ -34,18 +34,18 @@ export type Cause = NonNullable<Notice['cause']>
 // `vpn` is the other VPN connected on this PC, when the engine names it.
 const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: string) => string; settings?: string }> = {
   port_taken: { why: () => t('Another app is using one of the local ports TunRay needs.'), next: () => t('Pick other ports in Settings, under Local ports.'), settings: 'ports' },
-  firewall_blocked: { why: () => t("A firewall or security app on this PC refused traffic through TunRay's adapter."), next: () => t('Allow TunRay in that app, or use Whole PC or App ports.') },
+  firewall_blocked: { why: () => t("A firewall or security app on this PC refused traffic through TunRay's adapter."), next: () => t('Allow TunRay in that app, or use System Proxy or App ports.') },
   other_vpn: {
     why: (vpn) => (vpn ? t("{vpn} is connected, and its firewall, kill switch or routes may be keeping VPN mode from starting.", { vpn }) : t("Another VPN on this PC may be blocking traffic through TunRay's adapter.")),
-    next: (vpn) => (vpn ? t('Disconnect {vpn} or turn off its firewall or kill switch, then try again. App ports and Whole PC work alongside it.', { vpn }) : t('Turn off its firewall or kill switch, or disconnect it, then try again.')),
+    next: (vpn) => (vpn ? t('Disconnect {vpn} or turn off its firewall or kill switch, then try again. App ports and System Proxy work alongside it.', { vpn }) : t('Turn off its firewall or kill switch, or disconnect it, then try again.')),
   },
   adapter_down: { why: () => t("Windows didn't bring up TunRay's network adapter."), next: () => t('Try again. If it keeps failing, restart the PC.') },
   adapter_traffic: { why: () => t("The server answered, but apps' traffic didn't pass through TunRay's adapter."), next: () => t('A firewall, security app or another VPN may be in the way. Turn it off and try again.') },
   routes_elsewhere: { why: () => t("Windows sends traffic past TunRay's adapter, because another app's routes win over TunRay's."), next: () => t('Turn off other VPNs and try again.') },
   tunnel_dns: { why: () => t("Website names couldn't be looked up through TunRay's adapter."), next: () => t('Try again, or try another server.') },
-  server_dns: { why: () => t("The server connects, but name lookups through it failed, so apps couldn't find websites in VPN mode."), next: () => t('Use App ports or Whole PC with this server, or try another server in VPN mode.') },
+  server_dns: { why: () => t("The server connects, but name lookups through it failed, so apps couldn't find websites in VPN mode."), next: () => t('Use App ports or System Proxy with this server, or try another server in VPN mode.') },
   lookup_failed: { why: () => t("Windows couldn't look up the server's address."), next: () => t('Check that your internet works, then try again.') },
-  service_missing: { why: () => t("VPN mode needs the TunRay service, and it isn't installed or running."), next: () => t('Reinstall TunRay, or use Whole PC or App ports.') },
+  service_missing: { why: () => t("VPN mode needs the TunRay service, and it isn't installed or running."), next: () => t('Reinstall TunRay, or use System Proxy or App ports.') },
   service_stopped: { why: () => t('The TunRay service stopped, and VPN mode with it.'), next: () => t('Turn VPN mode on again. If it keeps happening, save a diagnostics report in Settings, under Help.') },
   core_missing: { why: () => t('A part of TunRay is missing or was changed.'), next: () => t('Reinstall TunRay to put it back.') },
   core_failed: { why: () => t("The engine behind the connection didn't start."), next: () => t('Try again, or restart TunRay if it keeps failing.') },
@@ -66,8 +66,8 @@ const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: strin
   kill_switch_other_vpn: { why: () => t("The kill switch can't be used while another VPN is connected, because it would cut that VPN off."), next: () => t('Disconnect the other VPN, or turn the kill switch off in Settings, under Connection.'), settings: 'connection' },
   kill_switch_failed: { why: () => t("Windows refused the kill switch's filters, so VPN mode didn't start."), next: () => t('Try again. If it keeps failing, turn the kill switch off and save a diagnostics report in Settings, under Help.'), settings: 'connection' },
   kill_switch_old_service: { why: () => t('The kill switch needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the kill switch off in Settings, under Connection.'), settings: 'connection' },
-  proxy_old_service: { why: () => t('SOCKS and HTTP servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or Whole PC with this server.') },
-  masque_old_service: { why: () => t('WARP servers and entry servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or Whole PC with this server.') },
+  proxy_old_service: { why: () => t('SOCKS and HTTP servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or System Proxy with this server.') },
+  masque_old_service: { why: () => t('WARP servers and entry servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or System Proxy with this server.') },
   no_ipv6: { why: () => t("The server's address is IPv6, and this internet connection has none."), next: () => t('Pick IPv4 in WARP settings if it is a WARP server, or use another server.') },
   fragment_old_service: { why: () => t('Splitting the TLS hello in VPN mode needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the split off in Settings, under Censorship.'), settings: 'censorship' },
   finalmask_old_service: { why: () => t('F&F and the splits or cipher suites a link carries need a newer TunRay service in VPN mode.'), next: () => t('Reinstall TunRay to update it, or turn F&F off in Settings, under Censorship.'), settings: 'censorship' },
@@ -112,8 +112,8 @@ function explainCause(cause: Cause | undefined, diagnosed: boolean, vpn?: string
 export function explainFailure(e: Notice): Failure {
   if (e.kind === 'sub_expiring' && e.amount === 0) return { title: t('{name} has expired', { name: e.server ?? '' }), lead: t('Renew it with your provider to keep using its servers.') }
   if (e.kind === 'vpn_blocked') {
-    if (!e.server) return { title: t('A firewall blocks VPN mode'), lead: t("A firewall or security app on this PC refused traffic through TunRay's adapter. Whole PC and App ports still work.") }
-    return { title: t(TITLES.vpn_blocked(), { name: e.server }), lead: t("{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. Whole PC and App ports work alongside it.", { name: e.server }) }
+    if (!e.server) return { title: t('A firewall blocks VPN mode'), lead: t("A firewall or security app on this PC refused traffic through TunRay's adapter. System Proxy and App ports still work.") }
+    return { title: t(TITLES.vpn_blocked(), { name: e.server }), lead: t("{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. System Proxy and App ports work alongside it.", { name: e.server }) }
   }
   const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : known(e.title)
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 # Copyright 2026 Mahan Imanian. See LICENSE.
-"""Exercise real daemon sockets with disposable data and GNOME settings."""
+"""Exercise real daemon sockets with disposable data and desktop proxy settings."""
 import json
 import os
 from pathlib import Path
@@ -55,7 +55,7 @@ def smoke(exe, base):
         if daemon.poll() is None:
             daemon.kill()
             daemon.wait()
-    helper = Path(__file__).resolve().parents[1] / "core/crates/vpn-core/src/gnome_proxy.py"
+    helper = Path(__file__).resolve().parents[1] / "core/crates/vpn-core/src/linux_proxy.py"
     proxy = ["/usr/bin/python3", "-I", str(helper), str(base / "journal")]
     setting = ["gsettings", "get", "org.gnome.system.proxy", "mode"]
     before = subprocess.check_output(setting, env=env)
@@ -67,6 +67,58 @@ def smoke(exe, base):
     subprocess.run(["gsettings", "set", "org.gnome.system.proxy.http", "port", "23112"], env=env, check=True)
     assert subprocess.run(proxy + ["0"], env=env, capture_output=True).returncode != 0
     assert subprocess.check_output(["gsettings", "get", "org.gnome.system.proxy.http", "port"], env=env).strip() == b"23112"
+
+
+def plasma(base):
+    version = next((v for v in ("6", "5") if all(
+        os.access("/usr/bin/k" + op + "config" + v, os.X_OK)
+        for op in ("read", "write"))), None)
+    if not version:
+        print("Skipping KDE checks because KConfig tools are unavailable")
+        return
+    env = dict(os.environ, HOME=str(base), XDG_CONFIG_HOME=str(base / "config"),
+               XDG_CURRENT_DESKTOP="KDE", XDG_RUNTIME_DIR=str(base))
+    helper = Path(__file__).resolve().parents[1] / "core/crates/vpn-core/src/linux_proxy.py"
+    journal = base / "journal"
+
+    def change(port, success=True):
+        result = subprocess.run(["dbus-run-session", "--", "/usr/bin/python3", "-I",
+                                 str(helper), str(journal), str(port)], env=env, capture_output=True)
+        assert (result.returncode == 0) == success, result.stderr
+
+    def config(op, key, *args):
+        return subprocess.check_output(["/usr/bin/k" + op + "config" + version,
+                                        "--file", "kioslaverc", "--group", "Proxy Settings",
+                                        "--key", key, *args], env=env).decode().strip()
+
+    config("write", "ProxyType", "2")
+    config("write", "httpProxy", "http://old.example 3128")
+    config("write", "NoProxyFor", "localhost")
+    for port in (23111, 23111, 23112):
+        change(port)
+        assert config("read", "ProxyType") == "1"
+        for key in ("httpProxy", "httpsProxy", "socksProxy"):
+            scheme = "socks" if key == "socksProxy" else "http"
+            assert config("read", key) == f"{scheme}://127.0.0.1 {port}"
+        assert config("read", "NoProxyFor") == "localhost"
+    change(0)
+    assert not journal.exists()
+    assert config("read", "ProxyType") == "2"
+    assert config("read", "httpProxy") == "http://old.example 3128"
+    assert config("read", "httpsProxy", "--default", "missing") == "missing"
+    config("write", "httpProxy", "http://user@example.org 3128")
+    change(23111, success=False)
+    assert not journal.exists()
+    config("write", "httpProxy", "http://old.example 3128")
+    change(23111)
+    config("write", "httpProxy", "http://external.example 8123")
+    change(0, success=False)
+    assert config("read", "httpProxy") == "http://external.example 8123"
+    print("Isolated KDE proxy checks passed")
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    plasma(Path(tmp))
 
 
 with tempfile.TemporaryDirectory() as tmp:

@@ -167,7 +167,7 @@ function A({ s }: { s: St }) {
           {[
             ['off', 'Off'],
             ['ports', 'App ports'],
-            ['system', 'Whole PC'],
+            ['system', 'System Proxy'],
           ].map(([k, l]) => (
             <button key={k} role="radio" aria-checked={mode === k} onClick={() => setMode(k)}>
               {mode === k && <motion.span layoutId={`a-th-${s}`} className="th" transition={{ type: 'spring', visualDuration: 0.25, bounce: 0.1 }} />}
@@ -175,7 +175,7 @@ function A({ s }: { s: St }) {
             </button>
           ))}
         </div>
-        <p className="hint">{mode === 'off' ? 'Pick App ports or Whole PC to connect.' : mode === 'ports' ? 'Only apps you point at it use it.' : 'Browsers and most apps use it.'}</p>
+        <p className="hint">{mode === 'off' ? 'Pick App ports or System Proxy to connect.' : mode === 'ports' ? 'Only apps you point at it use it.' : 'Browsers and most apps use it.'}</p>
       </div>
     </div>
   )
@@ -361,7 +361,7 @@ function C({ s }: { s: St }) {
         <div className="radios" role="radiogroup">
           {[
             ['ports', 'App ports', 'Only apps you point at it', Plug],
-            ['system', 'Whole PC', 'Browsers and most apps', Monitor],
+            ['system', 'System Proxy', 'Browsers and most apps', Monitor],
           ].map(([k, l, d, I]) => {
             const Icon = I as typeof Plug
             return (

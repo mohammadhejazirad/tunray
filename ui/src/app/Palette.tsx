@@ -96,9 +96,9 @@ export function Palette(p: Props) {
                 {t('Use App ports')}
                 {p.mode === 'ports' && <span className="cmd-meta">{t('Current')}</span>}
               </Command.Item>
-              <Command.Item value="mode whole pc system proxy" keywords={[t('Use Whole PC')]} onSelect={run(() => p.setMode('system'))}>
+              <Command.Item value="mode whole pc system proxy setSystemProxy" keywords={[t('Use System Proxy')]} onSelect={run(() => p.setMode('system'))}>
                 <Monitor size={15} />
-                {t('Use Whole PC')}
+                {t('Use System Proxy')}
                 {p.mode === 'system' && <span className="cmd-meta">{t('Current')}</span>}
               </Command.Item>
               <Command.Item value="mode vpn tun adapter every app" keywords={[t('Use VPN mode')]} onSelect={run(() => p.setMode('vpn'))}>

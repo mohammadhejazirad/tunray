@@ -707,6 +707,21 @@ async fn live_traffic_counts_a_download_and_its_counters_stay_on_loopback() {
     session.stop().await;
 }
 
+#[test]
+fn desktop_proxy_is_private_when_app_ports_are_shared() {
+    let local = LocalInbound { system_port: Some(10902), allow_lan: true, ..LocalInbound::loopback(10900, 10901, Credentials::random()) };
+    let ports = vpn_core::xray::config::local_inbounds(&local);
+    assert_eq!(ports.len(), 3);
+    for port in ports {
+        if port["tag"] == "in-system" {
+            assert_eq!(port["listen"], "127.0.0.1");
+            assert_eq!(port["protocol"], "mixed");
+        } else {
+            assert_eq!(port["listen"], "0.0.0.0");
+        }
+    }
+}
+
 /// A running core moves to another server and other local ports while a download runs through it.
 #[tokio::test]
 async fn a_running_core_changes_server_and_ports_without_dropping_a_download() {
@@ -732,6 +747,11 @@ async fn a_running_core_changes_server_and_ports_without_dropping_a_download() {
     let via = |l: &LocalInbound| format!("socks5h://{}:{}@127.0.0.1:{}", l.creds.user, l.creds.pass, l.socks_port);
     connect::verify_through(&via(&local), &probe, Duration::from_secs(3)).await.unwrap();
     connect::verify_through(&format!("http://127.0.0.1:{}", free[2]), &probe, Duration::from_secs(3)).await.unwrap();
+    connect::verify_through(&format!("socks5h://127.0.0.1:{}", free[2]), &probe, Duration::from_secs(3)).await.unwrap();
+    let ports_only = LocalInbound { system_port: None, ..local.clone() };
+    core.set_local(&vpn_core::xray::config::local_inbounds(&ports_only)).await.unwrap();
+    assert!(tokio::net::TcpStream::connect(("127.0.0.1", free[2])).await.is_err());
+    core.set_local(&vpn_core::xray::config::local_inbounds(&local)).await.unwrap();
     assert!(connect::verify_through(&session.socks_url(), &probe, Duration::from_secs(2)).await.is_err(), "the old port is still open");
     assert_eq!(download.await.unwrap().unwrap(), 200_000, "the download broke");
     assert_eq!(*session.supervisor.pid.borrow(), pid, "the core restarted");

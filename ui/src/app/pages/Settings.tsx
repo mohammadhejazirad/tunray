@@ -346,6 +346,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const otherVpn = ctx.snap?.conflicts?.find((c) => c.kind === 'vpn_adapter')
   const gnome = ctx.snap?.conn.linux_gnome
   const linux = gnome != null
+  const desktopProxy = !linux || gnome || ctx.snap?.conn.linux_kde
   const vpnMissing = ctx.snap?.conn.vpn_service === 'missing'
   // Leaving VPN mode would lift the kill switch's block, so the mode waits for a Disconnect.
   const blocked = ctx.snap?.conn.phase === 'off' && !!ctx.snap?.conn.blocked
@@ -452,12 +453,12 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                     <Check size={12} />
                   </i>
                 </button>
-                <button className="tile" role="radio" tabIndex={mode === 'system' ? 0 : -1} aria-checked={mode === 'system'} disabled={gnome === false || ctx.engineDown || (blocked && mode !== 'system')} onClick={() => mode !== 'system' && void setMode('system')}>
+                <button className="tile" role="radio" tabIndex={mode === 'system' ? 0 : -1} aria-checked={mode === 'system'} disabled={!desktopProxy || ctx.engineDown || (blocked && mode !== 'system')} onClick={() => mode !== 'system' && void setMode('system')}>
                   <span className="tile-ic">
                     <Monitor size={18} aria-hidden />
                   </span>
                   <b>{MODE_LABEL.system}</b>
-                  <small>{linux ? (gnome ? t('Applies to apps using GNOME proxy settings. GNOME exceptions are preserved.') : t('System proxy requires GNOME.')) : t('Sets the Windows proxy, so browsers and most apps use it. Your old setting comes back when you disconnect, even after a crash.')}</small>
+                  <small>{desktopProxy ? t('Sets the system proxy while connected. Only apps that follow the system proxy use it. Disconnecting restores the previous settings.') : t('System Proxy requires GNOME or KDE Plasma on Linux.')}</small>
                   <i className="tile-mark" aria-hidden>
                     <Check size={12} />
                   </i>
@@ -478,7 +479,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 <label className="srow" id="set-killswitch">
                   <span>
                     <b>{t('Block traffic if VPN mode drops')}</b>
-                    <small>{linux ? t('The Linux kill switch is unavailable. Traffic can go direct if the tunnel stops.') : killUsable ? t("Apps can only reach the internet through VPN mode. If it drops, traffic stays blocked until it reconnects or you disconnect. It can't be used while another VPN is connected.") : t('Works in VPN mode only. App ports and Whole PC never block traffic.')}</small>
+                    <small>{linux ? t('The Linux kill switch is unavailable. Traffic can go direct if the tunnel stops.') : killUsable ? t("Apps can only reach the internet through VPN mode. If it drops, traffic stays blocked until it reconnects or you disconnect. It can't be used while another VPN is connected.") : t('Works in VPN mode only. App ports and System Proxy never block traffic.')}</small>
                   </span>
                   <Switch checked={settings?.kill_switch ?? false} disabled={disabled || !killUsable} onCheckedChange={(v) => put({ kill_switch: v }, v ? t('Kill switch is on') : t('Kill switch is off'))} aria-label={t('Block traffic if VPN mode drops')} className={SWITCH_CLS} />
                 </label>
@@ -554,7 +555,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
                 {!linux && <div className="srow col">
                   <span>
                     <b>{t('Windows proxy exceptions')}</b>
-                    <small>{t('Addresses that skip the proxy in Whole PC mode. Separate them with semicolons, and use * to match anything.')}</small>
+                    <small>{t('Addresses that skip the proxy in System Proxy mode. Separate them with semicolons, and use * to match anything.')}</small>
                   </span>
                   <BypassField value={settings?.bypass ?? ''} disabled={disabled} onCommit={(v) => put({ bypass: v }, t('Exceptions saved'))} />
                 </div>}

@@ -45,7 +45,7 @@ pub fn parse(vars: &Value) -> Option<Counters> {
 
 fn client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    // Never through a proxy: Whole PC mode points the Windows proxy at TunRay itself.
+    // Never through a proxy: System Proxy mode points the Windows proxy at TunRay itself.
     CLIENT.get_or_init(|| reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(2)).build().unwrap_or_default())
 }
 

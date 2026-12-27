@@ -14,7 +14,7 @@ const TEXT = {
   no_servers: 'No working servers yet',
   mode: 'Mode',
   app_ports: 'App ports',
-  whole_pc: 'Whole PC',
+  whole_pc: 'System Proxy',
   vpn_mode: 'VPN mode',
   quit: 'Quit (disconnects)',
   update: 'Restart to update to {version}',
