@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright 2026 Mahan Imanian. See LICENSE.
+name: Stage verified desktop packages
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+      windows:
+        required: true
+        type: string
+      linux:
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    if: github.repository == 'mohammadhejazirad/tunray' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      WINDOWS: ${{ inputs.windows }}
+      LINUX: ${{ inputs.linux }}
+    steps:
+      - name: Verify source and checksums before uploading to an existing draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$VERSION"
+          draft=$(gh release view "$tag" --json isDraft,targetCommitish)
+          sha=$(jq -er 'select(.isDraft) | .targetCommitish' <<<"$draft")
+          [[ $sha =~ ^[a-f0-9]{40}$ ]]
+          get_build() {
+            local id=$1 workflow=$2 artifact=$3 folder=$4
+            [[ $id =~ ^[0-9]+$ ]]
+            gh api "repos/$GH_REPO/actions/runs/$id" | jq -e --arg sha "$sha" --arg path ".github/workflows/$workflow.yml" \
+              '.head_sha == $sha and .path == $path and .head_branch == "main" and .event == "workflow_dispatch" and .conclusion == "success"'
+            gh run download "$id" -n "$artifact" -D "$folder"
+          }
+          get_build "$WINDOWS" release build windows
+          get_build "$LINUX" linux tunray-linux-preview linux
+          mkdir upload
+          cp windows/"TunRay_${VERSION}_x64-setup.exe" windows/"TunRay_${VERSION}_x64-portable.zip" windows/openvpn-2.6.23.tar.gz upload/
+          cp linux/"TunRay_${VERSION}_amd64.deb" linux/"TunRay_${VERSION}_amd64.AppImage" linux/"TunRay_${VERSION}_linux_x86_64.tar.gz" linux/"TunRay-$VERSION-1.x86_64.rpm" upload/
+          cat windows/SHA256SUMS.txt linux/SHA256SUMS.txt | tr -d '\r' | sort > expected
+          (cd upload && sha256sum * | sort) > actual
+          diff -u expected actual
+          mv actual upload/SHA256SUMS.txt
+          (cd upload && sha256sum -c SHA256SUMS.txt)
+          file upload/*
+          unzip -tq upload/*portable.zip
+          dpkg-deb -f upload/*.deb Version | grep -Fx "$VERSION"
+          [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]
+          gh release upload "$tag" upload/* --clobber
