@@ -7,7 +7,8 @@ param([string]$Dest = 'core/cores')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $coreRs = Join-Path $root 'core/crates/vpn-core/src/xray/core.rs'
-$match = Select-String -Path $coreRs -Pattern '\("(\d+\.\d+\.\d+)", "([0-9a-f]{64})"\)'
+$match = Select-String -Path $coreRs -Pattern '^pub const WINDOWS_PINNED:.*?\("(\d+\.\d+\.\d+)", "([0-9a-f]{64})"\)'
+if (-not $match) { throw "Windows Xray pin not found" }
 $version = $match.Matches[0].Groups[1].Value
 $xrayHash = $match.Matches[0].Groups[2].Value
 $wintunHash = 'e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce'
